@@ -1,0 +1,38 @@
+# oms-gateway: the only edge (ADR 0009). Routes, session, CSRF, relay and limits arrive with the 7d PRs
+# (workspace architecture/plans/store-staff-auth.md, "oms-gateway, step 7d").
+spring:
+  application:
+    name: oms-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # No Forwarded or X-Forwarded-* header is added towards a service (ADR 0009 Gateway technology).
+          x-forwarded:
+            enabled: false
+          forwarded:
+            enabled: false
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${SERVER_PORT:8078}
+  shutdown: graceful
+  # The client address comes only from the gateway's own resolver (BR-USR-10), never from Spring's forwarded headers.
+  forward-headers-strategy: none
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9078}
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    # Spring Cloud Gateway's actuator endpoint is off, not only unexposed (ADR 0009 Gateway technology).
+    gateway:
+      access: none
+  health:
+    # Redis is left out of health and readiness (plan 7d): a Redis outage answers 503 on the routes that need it.
+    redis:
+      enabled: false
