@@ -18,6 +18,9 @@ final class PathGuard {
 		PASS, MALFORMED, UNKNOWN
 	}
 
+	/** The gateway's own handlers under {@code /auth}. */
+	private static final Set<String> AUTH = Set.of("csrf", "login", "logout", "me");
+
 	private static final Set<String> SERVICES = Set.of("store", "inventory", "order");
 
 	private PathGuard() {
@@ -40,6 +43,9 @@ final class PathGuard {
 				return Verdict.MALFORMED;
 			}
 			segments.add(segment);
+		}
+		if (segments.size() == 2 && segments.get(0).equals("auth")) {
+			return AUTH.contains(segments.get(1)) ? Verdict.PASS : Verdict.UNKNOWN;
 		}
 		// No trailing slash either: "/stores/" would match the pattern "/stores/*".
 		boolean routed = segments.size() >= 3 && segments.get(0).equals("v1") && SERVICES.contains(segments.get(1))

@@ -33,6 +33,10 @@ public final class RequestId {
 		if (sent.size() == 1 && sent.get(0) != null && VALID.matcher(sent.get(0)).matches()) {
 			return sent.get(0);
 		}
+		return generate();
+	}
+
+	public static String generate() {
 		// Not UUID.randomUUID(): it reads the operating system's random source, a blocking call on a Netty thread. The id
 		// correlates log lines and is no secret.
 		ThreadLocalRandom random = ThreadLocalRandom.current();

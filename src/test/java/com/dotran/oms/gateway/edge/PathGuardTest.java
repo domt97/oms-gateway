@@ -21,7 +21,7 @@ class PathGuardTest {
 	@ParameterizedTest
 	@NullSource
 	@ValueSource(strings = {"", "*", "/", "/v1", "/v1/", "/v1/store", "/v1/store/", "/v1/store/merchants/", "/v1/store/merchants/1/stores/", "/v1/promotion/x", "/v2/store/x",
-			"/V1/store/x", "/internal/v1/store/x", "/%69nternal/v1/x", "/actuator/health", "/auth/login",
+			"/V1/store/x", "/internal/v1/store/x", "/%69nternal/v1/x", "/actuator/health", "/auth", "/auth/", "/auth/login/", "/auth/sign-up", "/auth/login/x",
 			"/v1/store/admin/merchants", "/v1/store/admin", "/v1/inventory/admin/x", "/v1/order/Admin/x",
 			"/v1/store/%61dmin/merchants", "/login"})
 	void everythingElseIsUnknown(String path) {

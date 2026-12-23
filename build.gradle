@@ -29,13 +29,15 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis-reactive'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
-	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
+	implementation 'org.springframework.session:spring-session-data-redis'
+	implementation 'io.github.resilience4j:resilience4j-reactor'
+	implementation 'io.github.resilience4j:resilience4j-circuitbreaker'
+	implementation 'io.github.resilience4j:resilience4j-micrometer'
 	implementation 'org.springframework.cloud:spring-cloud-starter-gateway-server-webflux'
 	// requestId from Reactor's context to the MDC (logging.RequestIdAccessor)
 	implementation 'io.micrometer:context-propagation'
 	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-data-redis-reactive-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
 	testImplementation 'io.projectreactor:reactor-test'
 	testImplementation "io.projectreactor.tools:blockhound:${blockHoundVersion}"
@@ -69,6 +71,7 @@ testing {
 				implementation 'org.springframework.boot:spring-boot-starter-test'
 				implementation 'io.projectreactor:reactor-test'
 				implementation "io.projectreactor.tools:blockhound:${blockHoundVersion}"
+				implementation 'org.testcontainers:testcontainers'
 				runtimeOnly "io.projectreactor.tools:blockhound-junit-platform:${blockHoundVersion}"
 				runtimeOnly 'org.junit.platform:junit-platform-launcher'
 			}

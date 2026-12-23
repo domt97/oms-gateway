@@ -57,7 +57,7 @@ public abstract class EdgeIT {
 
 	@AfterEach
 	void nothingBlockedANettyThread() {
-		assertThat(BlockingCalls.drain()).isEmpty();
+		assertThat(BlockingCalls.describe()).isEmpty();
 	}
 
 	protected HttpRequest.Builder request(String path) {

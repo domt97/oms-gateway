@@ -1,5 +1,5 @@
-# oms-gateway: the only edge (ADR 0009). Session, CSRF, relay and limits arrive with the next 7d PRs
-# (workspace architecture/plans/store-staff-auth.md, "oms-gateway, step 7d").
+# oms-gateway: the only edge (ADR 0009). Settings without a default have none on purpose: a missing one stops the
+# startup. Local values: application-localdev.yaml.
 spring:
   application:
     name: oms-gateway
@@ -55,6 +55,19 @@ spring:
               uri: ${ORDER_SERVICE_URL:http://localhost:8068}
               predicates:
                 - Path=/v1/order/**
+  data:
+    redis:
+      # Sessions, tokens and limits. User and password from SPRING_DATA_REDIS_USERNAME and SPRING_DATA_REDIS_PASSWORD.
+      # One primary, not a cluster (TokenStore). Down or slow: 503 on the routes that need a session.
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 200ms
+      connect-timeout: 500ms
+  task:
+    scheduling:
+      pool:
+        # The service token and the Redis connection: neither waits for the other.
+        size: 2
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
@@ -72,6 +85,35 @@ oms:
     # The longest time without a byte of an answer moving: the service is silent, or the browser stopped reading
     # (ProxyClientConfig). Above every route timeout.
     stalled-response-timeout: ${GATEWAY_STALLED_RESPONSE_TIMEOUT:75s}
+    # What a browser's Origin may be on a request that changes something, separated by commas.
+    allowed-origins: ${GATEWAY_ALLOWED_ORIGINS}
+    secure-cookies: true
+    # Proxies in front that append to X-Forwarded-For. Wrong: everyone shares one limit, or anyone can evade it.
+    trusted-proxy-hops: ${GATEWAY_TRUSTED_PROXY_HOPS}
+    # 32 bytes in Base64 (openssl rand -base64 32). A new key signs everyone out.
+    token-key: ${OMS_GATEWAY_TOKEN_KEY}
+    # At least 32 bytes. A new key resets the limits.
+    limiter-key: ${OMS_GATEWAY_LIMITER_KEY}
+    session:
+      # The identity provider's own idle timeout (35 min) counts from the last refresh, up to 4 minutes before the last
+      # request (its 5-minute access token - 60 s). Keep 30 + 4 below 35, or its session ends first.
+      idle-timeout: 30m
+    sign-in:
+      # BR-USR-10, per network address and clock minute.
+      per-minute: 60
+      # Above auth-service's own floor (1 s), so a refusal by either takes the same time.
+      refusal-time: 1150ms
+      store-deadline: 100ms
+    auth:
+      url: ${AUTH_SERVICE_URL:http://localhost:8088}
+      # auth-service's budget for the call + 2 s. Raise both together.
+      sign-in-timeout: 7s
+      refresh-timeout: 6s
+      sign-out-timeout: 5s
+    service-token:
+      uri: ${KEYCLOAK_BASE_URL}/realms/oms/protocol/openid-connect/token
+      client-id: oms-gateway
+      client-secret: ${OMS_GATEWAY_CLIENT_SECRET}
 
 management:
   server:
@@ -85,6 +127,11 @@ management:
     # Spring Cloud Gateway's actuator endpoint is off, not only unexposed (ADR 0009 Gateway technology).
     gateway:
       access: none
+    health:
+      group:
+        readiness:
+          # Not before the gateway holds a token for auth-service (ServiceTokenHolder).
+          include: readinessState,serviceToken
   health:
     # Redis is left out of health and readiness (plan 7d): a Redis outage answers 503 on the routes that need it.
     redis:

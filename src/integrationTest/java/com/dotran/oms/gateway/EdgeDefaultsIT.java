@@ -48,7 +48,10 @@ class EdgeDefaultsIT {
 
 	@Test
 	void managementPortServesHealthAndMetricsOnly() throws Exception {
-		assertThat(get(9078, "/actuator/health", "application/json").statusCode()).isEqualTo(200);
+		assertThat(get(9078, "/actuator/health/liveness", "application/json").statusCode()).isEqualTo(200);
+		assertThat(get(9078, "/actuator/metrics", "application/json").statusCode()).isEqualTo(200);
+		// Not ready without the first service token (the test's identity provider does not exist).
+		assertThat(get(9078, "/actuator/health/readiness", "application/json").statusCode()).isEqualTo(503);
 		// SecurityConfig's chain also covers the management port: anything but health and metrics is refused (401, not 404).
 		for (String path : new String[] {"/actuator", "/actuator/gateway/routes", "/actuator/env", "/nothing"}) {
 			assertThat(get(9078, path, "application/json").statusCode()).as(path).isEqualTo(401);

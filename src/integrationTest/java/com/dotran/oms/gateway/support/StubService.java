@@ -18,7 +18,7 @@ import com.sun.net.httpserver.HttpServer;
 public class StubService {
 
 	/** {@code bodyBytes} is -1 when the body never ended properly. */
-	public record Received(String method, String uri, Headers headers, long bodyBytes) {
+	public record Received(String method, String uri, Headers headers, long bodyBytes, String body) {
 	}
 
 	private final HttpServer server;
@@ -42,14 +42,17 @@ public class StubService {
 		}));
 		server.createContext("/", exchange -> {
 			long bytes;
+			String body = "";
 			try {
-				bytes = exchange.getRequestBody().readAllBytes().length;
+				byte[] sent = exchange.getRequestBody().readAllBytes();
+				bytes = sent.length;
+				body = new String(sent, StandardCharsets.UTF_8);
 			}
 			catch (IOException truncated) {
 				bytes = -1;
 			}
 			received.add(new Received(exchange.getRequestMethod(), exchange.getRequestURI().toString(),
-					exchange.getRequestHeaders(), bytes));
+					exchange.getRequestHeaders(), bytes, body));
 			if (bytes < 0) {
 				exchange.close();
 				return;

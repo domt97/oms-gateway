@@ -14,6 +14,17 @@
         <appender-ref ref="CONSOLE"/>
     </appender>
 
+    <!-- Failed account actions (BR-USR-12): the only lines that carry a client's address, in an appender of their own. -->
+    <appender name="AUDIT" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>8192</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="CONSOLE"/>
+    </appender>
+    <logger name="oms.gateway.audit" level="INFO" additivity="false">
+        <appender-ref ref="AUDIT"/>
+    </logger>
+
     <root level="INFO">
         <appender-ref ref="ASYNC"/>
     </root>

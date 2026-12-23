@@ -29,7 +29,7 @@ import com.dotran.oms.gateway.support.EdgeIT;
 import com.dotran.oms.gateway.support.StubService;
 
 /**
- * The routes behind the session (there is none yet): this test alone opens {@code /v1/**} to check the import's
+ * The routes behind the session, without one: this test alone opens {@code /v1/**} to check the import's
  * timeout, the body limit and that a write is never sent twice.
  */
 @Import(ProxiedWritesIT.EverythingOpen.class)

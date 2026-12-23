@@ -47,6 +47,7 @@ class EdgeRoutesIT extends EdgeIT {
 			"GET, /v1/order/merchants/m1/stores/s1/orders", "POST, /v1/order/merchants/m1/stores/s1/orders/o1/accept"})
 	void everythingElseNeedsASession(String method, String path) throws Exception {
 		HttpResponse<String> response = send(request(path).header("Authorization", "Bearer forged")
+				.header("Origin", "http://localhost:5173").header("Cookie", "XSRF-TOKEN=t").header("X-XSRF-TOKEN", "t")
 				.method(method, HttpRequest.BodyPublishers.noBody()));
 
 		assertThat(response.statusCode()).isEqualTo(401);
@@ -57,7 +58,7 @@ class EdgeRoutesIT extends EdgeIT {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"/internal/v1/store/x", "/actuator/health", "/actuator/metrics", "/auth/login",
+	@ValueSource(strings = {"/internal/v1/store/x", "/actuator/health", "/actuator/metrics", "/auth/sign-up",
 			"/v1/store/admin/merchants/m1/owner", "/v1/store/%61dmin/x", "/v1/other/x", "/",
 			"/v1/store/merchants/m1/stores/"})
 	void whatTheEdgeDoesNotKnowIs404(String path) throws Exception {
@@ -214,7 +215,7 @@ class EdgeRoutesIT extends EdgeIT {
 
 	@Test
 	void theManagementPortServesHealthAndMetricsOnly() throws Exception {
-		assertThat(management("/actuator/health").statusCode()).isEqualTo(200);
+		assertThat(management("/actuator/health/liveness").statusCode()).isEqualTo(200);
 		assertThat(management("/actuator/metrics").statusCode()).isEqualTo(200);
 		assertThat(management("/actuator/env").statusCode()).isEqualTo(401);
 		assertThat(management("/actuator/gateway/routes").statusCode()).isEqualTo(401);
@@ -229,5 +230,16 @@ class EdgeRoutesIT extends EdgeIT {
 		assertThat(STORES.received()).isEmpty();
 		assertThat(INVENTORY.received()).isEmpty();
 		assertThat(ORDERS.received()).isEmpty();
+	}
+
+	/** Redis has never been there (port 1): no request waits for a connection, and none is taken for signed out. */
+	@Test
+	void withoutRedisASessionIsUnknownNotEnded() throws Exception {
+		long start = System.nanoTime();
+		HttpResponse<String> response = send(request("/v1/store/me/memberships")
+				.header("Cookie", "OMS_SESSION=11111111-2222-3333-4444-555555555555").GET());
+		assertThat(System.nanoTime() - start).isLessThan(400_000_000L);
+		assertError(response, 503, "AUTH_UNAVAILABLE");
+		assertNoServiceCalled();
 	}
 }

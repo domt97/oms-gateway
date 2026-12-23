@@ -54,6 +54,10 @@ public class EdgeErrorHandler implements ErrorWebExceptionHandler {
 			return writer.write(exchange, HttpStatus.CONTENT_TOO_LARGE, ErrorCode.PAYLOAD_TOO_LARGE,
 					"Request body too large");
 		}
+		if (error instanceof AuthUnavailableException unavailable) {
+			return writer.write(exchange, HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.AUTH_UNAVAILABLE,
+					"The service is unavailable, try again later", unavailable.retryAfterSeconds());
+		}
 		HttpStatusCode status = classify(error);
 		if (status.is4xxClientError()) {
 			ErrorCode code = status.value() == 404 ? ErrorCode.NOT_FOUND : ErrorCode.BAD_REQUEST;
