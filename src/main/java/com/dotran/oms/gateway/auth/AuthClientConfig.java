@@ -19,13 +19,14 @@ import reactor.netty.resources.ConnectionProvider;
 @Configuration
 public class AuthClientConfig {
 
-	/** Sign-ins have connections of their own: many slow ones never keep a refresh or a sign-out waiting. */
-	record Clients(WebClient signIn, WebClient session, WebClient serviceToken) {
+	/** Each kind of call has connections of its own: many slow sign-ins or sign-ups never keep a refresh waiting. */
+	record Clients(WebClient signIn, WebClient signUp, WebClient account, WebClient session, WebClient serviceToken) {
 	}
 
 	@Bean
 	Clients authClients() {
-		return new Clients(client("auth-sign-in", 200), client("auth-session", 200), client("service-token", 2));
+		return new Clients(client("auth-sign-in", 200), client("auth-sign-up", 100), client("auth-account", 100),
+				client("auth-session", 200), client("service-token", 2));
 	}
 
 	/** As auth-service's own towards the identity provider: opens at 50 % failures of the last 20 calls, for 10 s. */

@@ -1,5 +1,6 @@
 package com.dotran.oms.gateway.session;
 
+import java.time.Duration;
 import java.util.concurrent.TimeoutException;
 
 import org.slf4j.Logger;
@@ -19,6 +20,7 @@ import io.lettuce.core.RedisException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
 
 /** Every Redis call of the gateway goes through {@link #call}: Redis down or slow is one answer, 503. */
 @Component
@@ -26,6 +28,10 @@ public class GatewayRedis {
 
 	/** Every key of the gateway starts with this. */
 	public static final String PREFIX = "oms:gw:";
+
+	/** For what must not be lost to a short failure, and is harmless to repeat: at most 1.7 s with the timeouts here. */
+	public static final Retry SHORT_FAILURE = Retry.fixedDelay(3, Duration.ofMillis(300))
+			.filter(AuthUnavailableException.class::isInstance).onRetryExhaustedThrow((spec, signal) -> signal.failure());
 
 	private static final Logger log = LoggerFactory.getLogger(GatewayRedis.class);
 

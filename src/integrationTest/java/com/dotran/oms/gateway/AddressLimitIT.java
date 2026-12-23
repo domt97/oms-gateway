@@ -16,7 +16,8 @@ import com.dotran.oms.gateway.support.StubService;
 
 /** BR-USR-10 behind one trusted proxy, with a limit of 3. */
 @ExtendWith(OutputCaptureExtension.class)
-@TestPropertySource(properties = {"GATEWAY_TRUSTED_PROXY_HOPS=1", "oms.gateway.sign-in.per-minute=3"})
+@TestPropertySource(properties = {"GATEWAY_TRUSTED_PROXY_HOPS=1", "oms.gateway.sign-in.per-minute=3",
+		"oms.gateway.sign-up.per-hour=3"})
 class AddressLimitIT extends SessionIT {
 
 	private HttpResponse<String> loginFrom(String forwardedFor) throws Exception {
@@ -49,6 +50,34 @@ class AddressLimitIT extends SessionIT {
 		assertThat(output.getAll().lines().filter(line -> line.contains("203.0.113."))).singleElement().asString()
 				.contains("oms.gateway.audit", "event=SIGN_IN_FAILED reason=ADDRESS_LIMIT clientIp=203.0.113.7");
 		assertThat(output.getAll()).contains("Address limit reached: limit=signin");
+	}
+
+	@Test
+	void signUpsHaveALimitOfTheirOwnThatCountsRefusalsToo(CapturedOutput output) throws Exception {
+		long left = 3_600_000 - System.currentTimeMillis() % 3_600_000;
+		if (left < 8_000) {
+			StubService.pause(left + 50); // one clock hour for the whole test
+		}
+		AUTH.answerWith(only("users", error(409, "HANDLE_TAKEN"), authWorks()));
+		for (int i = 0; i < 3; i++) {
+			assertThat(signUpFrom("203.0.113.20").statusCode()).isEqualTo(409);
+		}
+		HttpResponse<String> refused = signUpFrom("203.0.113.20");
+		assertError(refused, 429, "RATE_LIMITED");
+		assertThat(Integer.parseInt(refused.headers().firstValue("Retry-After").orElseThrow())).isBetween(1, 3600);
+		assertThat(signUpFrom("203.0.113.20").statusCode()).isEqualTo(429);
+		assertThat(asked("users")).hasSize(3);
+		assertThat(signUpFrom("203.0.113.21").statusCode()).isEqualTo(409);
+		assertThat(loginFrom("203.0.113.20").statusCode()).isEqualTo(200);
+		assertError(signUpFrom("unknown"), 503, "AUTH_UNAVAILABLE");
+		StubService.pause(300);
+		assertThat(output.getAll().lines().filter(line -> line.contains("203.0.113.2"))).singleElement().asString()
+				.contains("oms.gateway.audit", "event=SIGN_UP_REFUSED reason=ADDRESS_LIMIT clientIp=203.0.113.20");
+	}
+
+	private HttpResponse<String> signUpFrom(String forwardedFor) throws Exception {
+		return send(post("/auth/sign-up", "{\"username\":\"lan\",\"password\":\"s3cret-password\"}")
+				.header("X-Forwarded-For", forwardedFor));
 	}
 
 	@Test

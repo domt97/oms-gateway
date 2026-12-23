@@ -58,7 +58,7 @@ class EdgeRoutesIT extends EdgeIT {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"/internal/v1/store/x", "/actuator/health", "/actuator/metrics", "/auth/sign-up",
+	@ValueSource(strings = {"/internal/v1/store/x", "/actuator/health", "/actuator/metrics", "/auth/signup",
 			"/v1/store/admin/merchants/m1/owner", "/v1/store/%61dmin/x", "/v1/other/x", "/",
 			"/v1/store/merchants/m1/stores/"})
 	void whatTheEdgeDoesNotKnowIs404(String path) throws Exception {

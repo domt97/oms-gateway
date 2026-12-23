@@ -50,7 +50,7 @@ class TokenCipherTest {
 
 	private static TokenCipher cipher(String key) {
 		return new TokenCipher(new GatewayProperties(List.of("https://a.b"), true, 0,
-				Base64.getEncoder().encodeToString(key.getBytes()), "0123456789012345678901234567890123", null, null, null,
+				Base64.getEncoder().encodeToString(key.getBytes()), "0123456789012345678901234567890123", null, null, null, null,
 				new GatewayProperties.ServiceToken(URI.create("http://x"), "oms-gateway", "s")), JsonMapper.builder().build());
 	}
 }

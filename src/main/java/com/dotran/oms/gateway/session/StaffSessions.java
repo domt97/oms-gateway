@@ -66,6 +66,19 @@ public class StaffSessions {
 			return 0
 			""".formatted(TOKEN_SET_FIELD), Long.class);
 
+	/**
+	 * KEYS: old and new session. A new id and token set in one step, only for a session that still holds the old set.
+	 * Asking again after a lost answer is harmless.
+	 */
+	private static final RedisScript<Long> SWAP = LuaScript.of("""
+			if redis.call('HGET', KEYS[2], '%1$s') == ARGV[2] then return 1 end
+			if redis.call('HGET', KEYS[1], '%1$s') ~= ARGV[1] then return 0 end
+			redis.call('RENAME', KEYS[1], KEYS[2])
+			redis.call('HSET', KEYS[2], '%1$s', ARGV[2], 'lastAccessedTime', ARGV[3])
+			redis.call('PEXPIRE', KEYS[2], ARGV[4])
+			return 1
+			""".formatted(TOKEN_SET_FIELD), Long.class);
+
 	private final GatewayRedis redis;
 	private final ReactiveStringRedisTemplate strings;
 	private final Store<?> store;
@@ -96,6 +109,19 @@ public class StaffSessions {
 	 */
 	public Mono<StaffSession> signedIn(String existingId, String userId, String displayName, String tokenSetId) {
 		return redis.call(store.signedIn(existingId, userId, displayName, tokenSetId));
+	}
+
+	/**
+	 * The same user's session after a password change: a new id and the new tokens. Empty when the session ended or was
+	 * signed in again before this step: a password change does not bring back what a sign-out ended.
+	 */
+	public Mono<StaffSession> passwordChanged(StaffSession session, String tokenSetId) {
+		return Mono.fromCallable(() -> UUID.randomUUID().toString()).subscribeOn(Schedulers.boundedElastic())
+				.flatMap(newId -> Mono.defer(() -> redis.call(strings.execute(SWAP, List.of(key(session.id()), key(newId)),
+						List.of(FieldSerializer.encode(session.tokenSetId()), FieldSerializer.encode(tokenSetId),
+								FieldSerializer.encode(System.currentTimeMillis()), Long.toString(idleTimeout.toMillis())))
+						.next())).retryWhen(GatewayRedis.SHORT_FAILURE).filter(swapped -> swapped == 1)
+						.map(swapped -> new StaffSession(newId, session.userId(), session.displayName(), tokenSetId)));
 	}
 
 	Mono<Void> touch(String id) {

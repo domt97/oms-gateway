@@ -54,6 +54,8 @@ public class AuthClient {
 	private final MeterRegistry metrics;
 	private final CircuitBreaker signInBreaker;
 	private final CircuitBreaker sessionBreaker;
+	private final CircuitBreaker signUpBreaker;
+	private final CircuitBreaker accountBreaker;
 
 	public AuthClient(AuthClientConfig.Clients clients, ServiceTokenHolder serviceToken, GatewayProperties properties,
 			CircuitBreakerRegistry breakers, JsonMapper json, MeterRegistry metrics) {
@@ -64,6 +66,8 @@ public class AuthClient {
 		this.metrics = metrics;
 		this.signInBreaker = breakers.circuitBreaker("auth-sign-in");
 		this.sessionBreaker = breakers.circuitBreaker("auth-session");
+		this.signUpBreaker = breakers.circuitBreaker("auth-sign-up");
+		this.accountBreaker = breakers.circuitBreaker("auth-account");
 	}
 
 	public Mono<AuthAnswer> signIn(String username, String password, ClientAddress address) {
@@ -79,6 +83,23 @@ public class AuthClient {
 	Mono<AuthAnswer> signOut(String refreshToken) {
 		return call("sign-outs", clients.session(), sessionBreaker, settings.signOutTimeout(), null,
 				json.createObjectNode().put("refreshToken", refreshToken));
+	}
+
+	Mono<AuthAnswer> signUp(String username, String password, ClientAddress address) {
+		return call("users", clients.signUp(), signUpBreaker, settings.signUpTimeout(), address,
+				json.createObjectNode().put("username", username).put("password", password));
+	}
+
+	/** @param userId the session's own, never the browser's */
+	Mono<AuthAnswer> changePassword(String userId, String currentPassword, String newPassword, ClientAddress address) {
+		return call("users/" + userId + "/password", clients.account(), accountBreaker, settings.passwordTimeout(), address,
+				json.createObjectNode().put("currentPassword", currentPassword).put("newPassword", newPassword));
+	}
+
+	/** @param userId the session's own, never the browser's */
+	Mono<AuthAnswer> signOutEverywhere(String userId) {
+		return call("users/" + userId + "/sessions/sign-out", clients.account(), accountBreaker,
+				settings.signOutEverywhereTimeout(), null, json.createObjectNode());
 	}
 
 	private Mono<AuthAnswer> call(String operation, WebClient client, CircuitBreaker breaker, Duration timeout,

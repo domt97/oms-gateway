@@ -18,17 +18,32 @@ class JsonAnswer {
 	record User(String userId, String displayName) {
 	}
 
+	record SignedUp(String userId) {
+	}
+
+	/** @param otherSessionsSignedOut false: the user is told, and offered to sign out everywhere (BR-USR-11) */
+	record PasswordChanged(boolean signedIn, boolean otherSessionsSignedOut) {
+	}
+
 	private final JsonMapper json;
 
 	JsonAnswer(JsonMapper json) {
 		this.json = json;
 	}
 
-	Mono<Void> ok(ServerWebExchange exchange, User user) {
+	Mono<Void> ok(ServerWebExchange exchange, Object answer) {
+		return write(exchange, HttpStatus.OK, answer);
+	}
+
+	Mono<Void> created(ServerWebExchange exchange, Object answer) {
+		return write(exchange, HttpStatus.CREATED, answer);
+	}
+
+	private Mono<Void> write(ServerWebExchange exchange, HttpStatus status, Object answer) {
 		return Mono.defer(() -> {
-			byte[] body = json.writeValueAsBytes(user);
+			byte[] body = json.writeValueAsBytes(answer);
 			ServerHttpResponse response = exchange.getResponse();
-			response.setStatusCode(HttpStatus.OK);
+			response.setStatusCode(status);
 			response.getHeaders().setCacheControl(CacheControl.noStore());
 			response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 			response.getHeaders().setContentLength(body.length);

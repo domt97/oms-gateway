@@ -19,7 +19,8 @@ final class PathGuard {
 	}
 
 	/** The gateway's own handlers under {@code /auth}. */
-	private static final Set<String> AUTH = Set.of("csrf", "login", "logout", "me");
+	private static final Set<String> AUTH = Set.of("csrf", "sign-up", "login", "me", "password", "logout",
+			"sign-out-everywhere");
 
 	private static final Set<String> SERVICES = Set.of("store", "inventory", "order");
 

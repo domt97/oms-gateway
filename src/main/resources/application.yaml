@@ -104,12 +104,19 @@ oms:
       # Above auth-service's own floor (1 s), so a refusal by either takes the same time.
       refusal-time: 1150ms
       store-deadline: 100ms
+    sign-up:
+      # BR-USR-10, per network address and clock hour.
+      per-hour: 10
     auth:
       url: ${AUTH_SERVICE_URL:http://localhost:8088}
       # auth-service's budget for the call + 2 s. Raise both together.
       sign-in-timeout: 7s
       refresh-timeout: 6s
       sign-out-timeout: 5s
+      sign-up-timeout: 8s
+      sign-out-everywhere-timeout: 6s
+      # TokenStore.PASSWORD_CHANGE stays 2 s above it.
+      password-timeout: 14s
     service-token:
       uri: ${KEYCLOAK_BASE_URL}/realms/oms/protocol/openid-connect/token
       client-id: oms-gateway

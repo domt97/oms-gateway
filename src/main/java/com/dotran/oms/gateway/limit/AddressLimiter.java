@@ -53,6 +53,7 @@ public class AddressLimiter {
 	private final MeterRegistry metrics;
 	private final SecretKeySpec key;
 	private final int signInsPerMinute;
+	private final int signUpsPerHour;
 
 	public AddressLimiter(GatewayRedis redis, ReactiveStringRedisTemplate strings, AuditLog audit, MeterRegistry metrics,
 			GatewayProperties properties) {
@@ -62,12 +63,18 @@ public class AddressLimiter {
 		this.metrics = metrics;
 		this.key = new SecretKeySpec(properties.limiterKey().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
 		this.signInsPerMinute = properties.signIn().perMinute();
+		this.signUpsPerHour = properties.signUp().perHour();
 		hash("warm-up"); // loads the JDK's crypto classes now, not on a Netty thread
 	}
 
 	/** Counts a sign-in. Empty when it may go on, else the seconds until the window ends. */
 	public Mono<Long> signIn(ClientAddress address) {
 		return count("signin", Duration.ofMinutes(1), signInsPerMinute, address, "SIGN_IN_FAILED");
+	}
+
+	/** Counts a sign-up. Empty when it may go on, else the seconds until the window ends. */
+	public Mono<Long> signUp(ClientAddress address) {
+		return count("signup", Duration.ofHours(1), signUpsPerHour, address, "SIGN_UP_REFUSED");
 	}
 
 	Mono<Long> count(String limit, Duration window, int max, ClientAddress address, String event) {

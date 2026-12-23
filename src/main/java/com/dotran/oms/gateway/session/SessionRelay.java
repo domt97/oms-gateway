@@ -18,7 +18,6 @@ import com.dotran.oms.gateway.error.AuthUnavailableException;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * From the browser's cookie to the access token a service receives. Refreshes the tokens when less than
@@ -40,10 +39,6 @@ public class SessionRelay {
 
 	/** While another request refreshes, the current token is still sent on when it has more than this left. */
 	static final Duration USABLE_ABOVE = Duration.ofSeconds(5);
-
-	/** At most 1.7 s with Redis's own timeouts: with the longest refresh call still inside the lease. */
-	private static final Retry STORE_AGAIN = Retry.fixedDelay(3, Duration.ofMillis(300))
-			.filter(AuthUnavailableException.class::isInstance).onRetryExhaustedThrow((spec, signal) -> signal.failure());
 
 	private static final Duration POLL = Duration.ofMillis(50);
 	private static final String ATTRIBUTE = SessionRelay.class.getName();
@@ -136,8 +131,9 @@ public class SessionRelay {
 			return tokens.delete(set.setId()).then(sessions.delete(session)).then(Mono.empty());
 		}
 		// The old refresh token is worthless now: a short Redis failure must not lose the new one. Storing twice is
-		// harmless: when the first attempt did reach Redis, the second finds the next generation there.
-		return tokens.replace(set, fresh).retryWhen(STORE_AGAIN).flatMap(replaced -> {
+		// harmless: when the first attempt did reach Redis, the second finds the next generation there. At most 1.7 s:
+		// with the longest refresh call still inside the lease.
+		return tokens.replace(set, fresh).retryWhen(GatewayRedis.SHORT_FAILURE).flatMap(replaced -> {
 			if (replaced) {
 				count("refreshed");
 				return Mono.just(new Access(session, fresh.accessToken()));

@@ -25,7 +25,7 @@ class SecretLoggingIT extends EdgeIT {
 	void nothingSecretIsLoggedWhateverTheOutcome(CapturedOutput output) throws Exception {
 		call("ok-1", STORE_READ);
 		call("denied-1", "/v1/store/me/memberships");
-		call("unknown-1", "/auth/sign-up");
+		call("unknown-1", "/auth/signup");
 		STORES.answerWith(com.sun.net.httpserver.HttpExchange::close);
 		call("down-1", STORE_READ);
 		STORES.answerWith(exchange -> {
@@ -40,7 +40,7 @@ class SecretLoggingIT extends EdgeIT {
 		assertThat(output.getAll())
 				.contains("GET " + STORE_READ + " 200 ")
 				.contains("GET /v1/store/me/memberships 401 ")
-				.contains("GET /auth/sign-up 404 ")
+				.contains("GET /auth/signup 404 ")
 				.contains("GET " + STORE_READ + " 503 ")
 				.contains("GET " + STORE_READ + " 200 cut-off ")
 				.doesNotContain("s3cret");

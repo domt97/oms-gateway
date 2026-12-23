@@ -55,7 +55,7 @@ public abstract class SessionIT extends EdgeIT {
 	protected StringRedisTemplate redis;
 
 	@Autowired
-	private CircuitBreakerRegistry breakers;
+	protected CircuitBreakerRegistry breakers;
 
 	/** How long the access token of the next sign-in lasts. */
 	protected volatile int accessSeconds;
@@ -108,6 +108,12 @@ public abstract class SessionIT extends EdgeIT {
 			else if (path.endsWith("/refreshes")) {
 				StubService.answer(exchange, 200, tokens(USER, 300, false));
 			}
+			else if (path.endsWith("/users")) {
+				StubService.answer(exchange, 201, "{\"userId\":\"" + USER + "\"}");
+			}
+			else if (path.endsWith("/password")) {
+				StubService.answer(exchange, 200, passwordChanged(true));
+			}
 			else {
 				StubService.answer(exchange, 204, "");
 			}
@@ -129,6 +135,16 @@ public abstract class SessionIT extends EdgeIT {
 		return "{\"userId\":\"" + userId + "\"," + (signIn ? "\"displayName\":\"lan.nguyen\"," : "")
 				+ "\"accessToken\":\"s3cret-access-" + n + "\",\"accessExpiresIn\":" + accessSeconds
 				+ ",\"refreshToken\":\"s3cret-refresh-" + n + "\",\"refreshExpiresIn\":2100}";
+	}
+
+	protected static String passwordChanged(boolean others) {
+		return "{\"outcome\":\"CHANGED\",\"otherSessionsSignedOut\":" + others + ","
+				+ tokens(USER, 300, false).replace("\"userId\":\"" + USER + "\",", "").substring(1);
+	}
+
+	protected HttpRequest.Builder changePassword(String session) {
+		return post("/auth/password", "{\"currentPassword\":\"s3cret-password\",\"newPassword\":\"s3cret-new-password\"}",
+				session);
 	}
 
 	protected List<StubService.Received> asked(String operation) {

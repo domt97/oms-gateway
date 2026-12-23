@@ -2,23 +2,18 @@ package com.dotran.oms.gateway.auth;
 
 import java.time.Duration;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.web.server.csrf.CsrfToken;
-import org.springframework.security.web.server.csrf.ServerCsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
 
-import com.dotran.oms.gateway.error.AuthUnavailableException;
 import com.dotran.oms.gateway.error.ErrorCode;
 import com.dotran.oms.gateway.error.ErrorResponseWriter;
 import com.dotran.oms.gateway.limit.AddressLimiter;
 import com.dotran.oms.gateway.limit.ClientAddress;
-import com.dotran.oms.gateway.limit.ClientAddresses;
 import com.dotran.oms.gateway.session.Detached;
 import com.dotran.oms.gateway.session.SessionCookie;
 import com.dotran.oms.gateway.session.SessionRelay;
@@ -31,30 +26,25 @@ import reactor.core.publisher.Mono;
 @RequestMapping("/auth")
 class AuthController {
 
-	private static final Logger log = LoggerFactory.getLogger(AuthController.class);
-
-	private final ClientAddresses addresses;
+	private final AuthReplies replies;
 	private final AddressLimiter limiter;
-	private final Credentials.Reader credentials;
+	private final TwoTexts bodies;
 	private final SignInFlow signIn;
 	private final SessionCookie cookie;
 	private final StaffSessions sessions;
 	private final SessionEnder ender;
-	private final ServerCsrfTokenRepository csrf;
 	private final JsonAnswer answers;
 	private final ErrorResponseWriter errors;
 
-	AuthController(ClientAddresses addresses, AddressLimiter limiter, Credentials.Reader credentials, SignInFlow signIn,
-			SessionCookie cookie, StaffSessions sessions, SessionEnder ender, ServerCsrfTokenRepository csrf,
-			JsonAnswer answers, ErrorResponseWriter errors) {
-		this.addresses = addresses;
+	AuthController(AuthReplies replies, AddressLimiter limiter, TwoTexts bodies, SignInFlow signIn,
+			SessionCookie cookie, StaffSessions sessions, SessionEnder ender, JsonAnswer answers, ErrorResponseWriter errors) {
+		this.replies = replies;
 		this.limiter = limiter;
-		this.credentials = credentials;
+		this.bodies = bodies;
 		this.signIn = signIn;
 		this.cookie = cookie;
 		this.sessions = sessions;
 		this.ender = ender;
-		this.csrf = csrf;
 		this.answers = answers;
 		this.errors = errors;
 	}
@@ -75,22 +65,12 @@ class AuthController {
 
 	@PostMapping("/login")
 	Mono<Void> login(ServerWebExchange exchange) {
-		ClientAddress address = addresses.of(exchange);
-		if (address == null) {
-			log.error("The client's address is unknown: check oms.gateway.trusted-proxy-hops");
-			return Mono.error(new AuthUnavailableException());
-		}
-		// Counted before anything about the request is looked at (BR-USR-10).
-		return limiter.signIn(address).map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
-				.flatMap(wait -> wait.isPresent() ? tooMany(exchange, wait.get()) : counted(exchange, address));
+		return replies.limited(exchange, limiter::signIn,
+				address -> replies.json(exchange, counted(exchange, address)));
 	}
 
 	private Mono<Void> counted(ServerWebExchange exchange, ClientAddress address) {
-		if (!Credentials.Reader.isJson(exchange)) {
-			return errors.write(exchange, HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.UNSUPPORTED_MEDIA_TYPE,
-					"Content-Type must be application/json");
-		}
-		return credentials.read(exchange)
+		return bodies.read(exchange, "username", "password", Credentials::new)
 				.flatMap(sent -> signIn.signIn(sent, address, cookie.read(exchange)))
 				.flatMap(outcome -> switch (outcome) {
 					case SignInFlow.SignedIn in -> signedIn(exchange, in);
@@ -98,11 +78,11 @@ class AuthController {
 							ErrorCode.INVALID_CREDENTIALS, "Invalid username or password");
 					case SignInFlow.Relayed as -> relayed(exchange, as);
 				})
-				.onErrorResume(Credentials.MalformedException.class, malformed -> invalid(exchange));
+				.onErrorResume(TwoTexts.MalformedException.class, malformed -> invalid(exchange));
 	}
 
 	private Mono<Void> signedIn(ServerWebExchange exchange, SignInFlow.SignedIn in) {
-		return newCsrfToken(exchange).then(Mono.defer(() -> {
+		return replies.newCsrfToken(exchange).then(Mono.defer(() -> {
 			cookie.write(exchange, in.session().id());
 			return answers.ok(exchange, new JsonAnswer.User(in.session().userId(), in.session().displayName()));
 		}));
@@ -110,9 +90,8 @@ class AuthController {
 
 	private Mono<Void> relayed(ServerWebExchange exchange, SignInFlow.Relayed as) {
 		return switch (as.status()) {
-			case 429 -> tooMany(exchange, as.retryAfter() == null ? 60 : as.retryAfter());
-			case 503 -> Mono.error(as.retryAfter() == null ? new AuthUnavailableException()
-					: new AuthUnavailableException(as.retryAfter()));
+			case 429 -> replies.tooMany(exchange, as.retryAfter());
+			case 503 -> AuthReplies.unavailable(as.retryAfter());
 			default -> invalid(exchange); // the gateway has checked the type and size itself
 		};
 	}
@@ -128,19 +107,10 @@ class AuthController {
 					ender.notDeleted(failed);
 					return Mono.empty();
 				});
-		return end.then(newCsrfToken(exchange)).then(Mono.defer(() -> {
+		return end.then(replies.newCsrfToken(exchange)).then(Mono.defer(() -> {
 			cookie.expire(exchange);
 			return answers.noContent(exchange);
 		}));
-	}
-
-	private Mono<Void> newCsrfToken(ServerWebExchange exchange) {
-		return csrf.generateToken(exchange).flatMap(token -> csrf.saveToken(exchange, token));
-	}
-
-	private Mono<Void> tooMany(ServerWebExchange exchange, long retryAfter) {
-		return errors.write(exchange, HttpStatus.TOO_MANY_REQUESTS, ErrorCode.RATE_LIMITED,
-				"Too many attempts, try again later", retryAfter);
 	}
 
 	private Mono<Void> invalid(ServerWebExchange exchange) {
