@@ -1,8 +1,11 @@
-# oms-gateway: the only edge (ADR 0009). Routes, session, CSRF, relay and limits arrive with the 7d PRs
+# oms-gateway: the only edge (ADR 0009). Session, CSRF, relay and limits arrive with the next 7d PRs
 # (workspace architecture/plans/store-staff-auth.md, "oms-gateway, step 7d").
 spring:
   application:
     name: oms-gateway
+  reactor:
+    # Reactor's context to the MDC on every thread: requestId on every line (RequestIdAccessor).
+    context-propagation: auto
   cloud:
     gateway:
       server:
@@ -12,6 +15,46 @@ spring:
             enabled: false
           forwarded:
             enabled: false
+          global-filter:
+            # No service speaks websocket; an upgraded connection would escape every timeout below.
+            websocket-routing:
+              enabled: false
+          httpclient:
+            connect-timeout: 1000
+            # Until the response headers (504). Per route: metadata.response-timeout, in milliseconds.
+            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:20s}
+            pool:
+              # Not the default ELASTIC, which ignores acquire-timeout. The limit is per service, so a hung one uses up
+              # only its own connections; then 503 after acquire-timeout.
+              type: FIXED
+              max-connections: ${GATEWAY_MAX_CONNECTIONS:500}
+              acquire-timeout: 1000
+              # Below the services' keep-alive timeout (Tomcat: 60 s), or a connection they just closed is reused.
+              max-idle-time: 30s
+              eviction-interval: 30s
+              metrics: true
+          # Fixed here, none defined at run time. PathGuard and SecurityConfig decide first what gets this far.
+          routes:
+            - id: store-product-import
+              uri: ${STORES_SERVICE_URL:http://localhost:8048}
+              predicates:
+                - Method=POST
+                - Path=/v1/store/merchants/*/stores/*/products/import
+              metadata:
+                # The import takes about 60 s.
+                response-timeout: ${GATEWAY_IMPORT_TIMEOUT_MS:70000}
+            - id: store
+              uri: ${STORES_SERVICE_URL:http://localhost:8048}
+              predicates:
+                - Path=/v1/store/**
+            - id: inventory
+              uri: ${INVENTORY_SERVICE_URL:http://localhost:8058}
+              predicates:
+                - Path=/v1/inventory/**
+            - id: order
+              uri: ${ORDER_SERVICE_URL:http://localhost:8068}
+              predicates:
+                - Path=/v1/order/**
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
@@ -20,6 +63,15 @@ server:
   shutdown: graceful
   # The client address comes only from the gateway's own resolver (BR-USR-10), never from Spring's forwarded headers.
   forward-headers-strategy: none
+  netty:
+    # A browser connection with no request on it.
+    idle-timeout: 60s
+
+oms:
+  gateway:
+    # The longest time without a byte of an answer moving: the service is silent, or the browser stopped reading
+    # (ProxyClientConfig). Above every route timeout.
+    stalled-response-timeout: ${GATEWAY_STALLED_RESPONSE_TIMEOUT:75s}
 
 management:
   server:
@@ -27,7 +79,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # Another endpoint also needs a SecurityConfig change.
+        include: health,metrics
   endpoint:
     # Spring Cloud Gateway's actuator endpoint is off, not only unexposed (ADR 0009 Gateway technology).
     gateway:
@@ -36,3 +89,29 @@ management:
     # Redis is left out of health and readiness (plan 7d): a Redis outage answers 503 on the routes that need it.
     redis:
       enabled: false
+
+logging:
+  pattern:
+    # MDC (requestId ...) in front of every line.
+    correlation: "[%X] "
+  # Pinned whatever the root level: below INFO these log headers, bodies, query strings or Redis commands (plan 7d,
+  # Logging). Never lower one; LoggingConfigTest checks each pin, SecretLoggingIT runs with the root at TRACE.
+  level:
+    root: INFO
+    "[reactor.netty]": INFO
+    # Off: the warnings and errors of the server side carry the client's address. EdgeErrorHandler and the request line
+    # tell the same failures.
+    "[reactor.netty.http.server]": "OFF"
+    "[reactor.netty.channel]": "OFF"
+    "[reactor.netty.transport]": "OFF"
+    "[io.netty]": INFO
+    "[io.lettuce.core]": INFO
+    "[org.springframework.web.reactive.function.client]": INFO
+    "[org.springframework.web.server.adapter]": INFO
+    "[org.springframework.http.server.reactive]": INFO
+    "[org.springframework.http.codec]": INFO
+    "[org.springframework.core.codec]": INFO
+    "[org.springframework.cloud.gateway]": INFO
+    "[org.springframework.session]": INFO
+    "[org.springframework.security]": INFO
+    "[org.springframework.web.HttpLogging]": INFO
