@@ -13,7 +13,8 @@ class PathGuardTest {
 	@ParameterizedTest
 	@ValueSource(strings = {"/v1/store/merchants/1/stores/2", "/v1/inventory/inventories/products/p1",
 			"/v1/order/merchants/1/stores/2/orders", "/v1/store/a%20b/c", "/v1/store/caf%C3%A9",
-			"/v1/store/merchants/admin", "/v1/store/a.b/..c", "/v1/store/%41"})
+			"/v1/store/merchants/admin", "/v1/store/a.b/..c", "/v1/store/%41", "/auth/csrf", "/auth/sign-up", "/auth/login", "/auth/me",
+			"/auth/password", "/auth/logout", "/auth/sign-out-everywhere"})
 	void publicApiPasses(String path) {
 		assertThat(PathGuard.check(path)).isEqualTo(Verdict.PASS);
 	}
@@ -21,7 +22,7 @@ class PathGuardTest {
 	@ParameterizedTest
 	@NullSource
 	@ValueSource(strings = {"", "*", "/", "/v1", "/v1/", "/v1/store", "/v1/store/", "/v1/store/merchants/", "/v1/store/merchants/1/stores/", "/v1/promotion/x", "/v2/store/x",
-			"/V1/store/x", "/internal/v1/store/x", "/%69nternal/v1/x", "/actuator/health", "/auth", "/auth/", "/auth/login/", "/auth/sign-up", "/auth/login/x",
+			"/V1/store/x", "/internal/v1/store/x", "/%69nternal/v1/x", "/actuator/health", "/auth", "/auth/", "/auth/login/", "/auth/signup", "/auth/Password", "/auth/login/x",
 			"/v1/store/admin/merchants", "/v1/store/admin", "/v1/inventory/admin/x", "/v1/order/Admin/x",
 			"/v1/store/%61dmin/merchants", "/login"})
 	void everythingElseIsUnknown(String path) {

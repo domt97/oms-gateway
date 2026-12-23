@@ -20,7 +20,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties("oms.gateway")
 public record GatewayProperties(List<String> allowedOrigins, boolean secureCookies, int trustedProxyHops,
-		String tokenKey, String limiterKey, Session session, SignIn signIn, Auth auth, ServiceToken serviceToken) {
+		String tokenKey, String limiterKey, Session session, SignIn signIn, SignUp signUp, Auth auth, ServiceToken serviceToken) {
 
 	/** @param idleTimeout a session without a request ends after this long */
 	public record Session(Duration idleTimeout) {
@@ -34,8 +34,13 @@ public record GatewayProperties(List<String> allowedOrigins, boolean secureCooki
 	public record SignIn(int perMinute, Duration refusalTime, Duration storeDeadline) {
 	}
 
+	/** @param perHour sign-ups from one address per clock hour (BR-USR-10) */
+	public record SignUp(int perHour) {
+	}
+
 	/** Each timeout is auth-service's own budget for that call + 2 s. */
-	public record Auth(URI url, Duration signInTimeout, Duration refreshTimeout, Duration signOutTimeout) {
+	public record Auth(URI url, Duration signInTimeout, Duration refreshTimeout, Duration signOutTimeout,
+			Duration signUpTimeout, Duration signOutEverywhereTimeout, Duration passwordTimeout) {
 	}
 
 	/** The gateway's own token for auth-service (client credentials). */

@@ -26,7 +26,7 @@ import com.dotran.oms.gateway.session.SessionRelay;
 
 /**
  * The edge's only chain, on both ports. Open: the anonymous storefront reads (business rule U8 of the staff sign-in
- * plan), the sign-in itself, and health and metrics on the management port. Everything else under {@code /v1} needs a
+ * plan), sign-up and sign-in, and health and metrics on the management port. Everything else under {@code /v1} needs a
  * session, whose access token is then sent on. Every request that may change something passes the CSRF and Origin checks
  * first.
  *
@@ -59,8 +59,8 @@ public class SecurityConfig {
 								? ServerWebExchangeMatcher.MatchResult.match()
 								: ServerWebExchangeMatcher.MatchResult.notMatch()).denyAll()
 						.pathMatchers(HttpMethod.GET, ANONYMOUS_READS).permitAll()
-						.pathMatchers("/auth/csrf", "/auth/login", "/auth/logout").permitAll()
-						.pathMatchers("/auth/me", "/v1/**").access(session)
+						.pathMatchers("/auth/csrf", "/auth/sign-up", "/auth/login", "/auth/logout").permitAll()
+						.pathMatchers("/auth/me", "/auth/password", "/auth/sign-out-everywhere", "/v1/**").access(session)
 						.anyExchange().denyAll())
 				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokens)
 						.csrfTokenRequestHandler(new CsrfSettings.HeaderOnly())

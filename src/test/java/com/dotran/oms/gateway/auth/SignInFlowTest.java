@@ -47,7 +47,7 @@ class SignInFlowTest {
 		SignInFlow flow = new SignInFlow(auth, sessions, tokens, ender, new SimpleMeterRegistry(),
 				new GatewayProperties(List.of("https://a.b"), true, 0, "dGVzdC1vbmx5LXRva2VuLWtleS0wMTIzNDU2Nzg5MCE=",
 						"0123456789012345678901234567890123", null,
-						new GatewayProperties.SignIn(60, Duration.ofMillis(300), Duration.ofMillis(100)), null,
+						new GatewayProperties.SignIn(60, Duration.ofMillis(300), Duration.ofMillis(100)), null, null,
 						new GatewayProperties.ServiceToken(URI.create("http://x"), "oms-gateway", "s")));
 		long start = System.nanoTime();
 		assertThat(flow.signIn(new Credentials("lan", "s3cret"), null, null).block())

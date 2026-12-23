@@ -44,7 +44,7 @@ class SignInFlow {
 	}
 
 	private static final Logger log = LoggerFactory.getLogger(SignInFlow.class);
-	private static final Pattern USER_ID = Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+	static final Pattern USER_ID = Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
 
 	private final AuthClient auth;
 	private final StaffSessions sessions;

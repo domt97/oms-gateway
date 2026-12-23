@@ -15,10 +15,8 @@ refresh tokens (Redis, AES-GCM), the token relay with refresh, the per-address l
 and no business data** (an edge component: ADR 0009; workspace `new-service` skill, *edge component*): no `domain` or `application` layer, no database, no oms-core. Port
 **8078**; actuator on the management port **9078**.
 
-**Status:** the routes, the session, sign-in, sign-out, `/auth/me`, the relay with refresh and the sign-in limit work.
-Not built (PR 2b `feature/account-actions`): sign-up with its limit, change password, sign out everywhere. The relay
-already respects the password-change lease `oms:gw:pwchange:{userId}`; nothing takes it yet. oms-web does not call the
-gateway yet (step 8).
+**Status:** step 7d is built. oms-web does not call the gateway yet (step 8). The relay has run against stubs only, not
+against the real stores-, inventory- and order-service.
 
 ## Stack
 
@@ -39,7 +37,8 @@ com.dotran.oms.gateway
 ├── session    GatewayRedis (every Redis call: down or slow → 503), StaffSessions (the session), SessionCookie,
 │              TokenStore + TokenCipher (the encrypted token sets, leases), SessionRelay (session → access token, refresh),
 │              Detached (work a closed browser connection must not cancel), LuaScript
-├── auth       AuthController (/auth/csrf, login, me, logout), SignInFlow, AuthClient (calls to auth-service),
+├── auth       AuthController (/auth/csrf, login, me, logout), SignInFlow, AccountController (/auth/sign-up, password,
+│              sign-out-everywhere), PasswordChangeFlow, AuthReplies and TwoTexts (shared), AuthClient (calls to auth-service),
 │              ServiceTokenHolder (the gateway's own token; readiness), SessionEnder (sign-outs after the answer)
 ├── limit      ClientAddresses + ClientAddress (who is calling), AddressLimiter (BR-USR-10)
 ├── audit      AuditLog (BR-USR-12)
@@ -57,6 +56,9 @@ for the edge asks `ManagementPort` first; the chain itself refuses every edge pa
 Sign-in: the address limit (before anything of the body is read) → the body → an existing session looked up →
 auth-service, asked once → the token set and the session stored within 100 ms → cookie. Keep this tree up to date.
 
+Change password: the session (refreshed when needed) → the body → the lease `pwchange:{userId}`, else 409 → the session
+read again → auth-service, asked once → the session follows the answer → the lease released → the answer.
+
 ## Redis
 
 One primary, **not a cluster** (the scripts use keys of different slots). Every key starts with `oms:gw:`:
@@ -66,7 +68,8 @@ One primary, **not a cluster** (the scripts use keys of different slots). Every 
 | `session:sessions:{id}` | the user's id, name and `tokenSetId`; text and numbers only | 30 min idle (pushed back at most once a minute) |
 | `tokens:{setId}` | `gen` and `ct`, the tokens encrypted (AES-GCM, bound to `setId`) | with the refresh token |
 | `refresh:{setId}` | who may refresh this set now | 10 s |
-| `limit:signin:{minute}:{HMAC of the address}` | a count | 5 s after the minute |
+| `pwchange:{userId}` | who is changing this user's password now | 20 s |
+| `limit:signin:{minute}:{HMAC of the address}`, `limit:signup:{hour}:…` | a count | 5 s after the minute or hour |
 
 A new `OMS_GATEWAY_TOKEN_KEY` signs everyone out; a new `OMS_GATEWAY_LIMITER_KEY` resets the limits.
 
@@ -101,7 +104,8 @@ A new `OMS_GATEWAY_TOKEN_KEY` signs everyone out; a new `OMS_GATEWAY_LIMITER_KEY
 7. **Timeouts:** connect 1 s; response headers 20 s (import 70 s) → 504; 75 s without a byte of an answer moving (the
    service is silent or the browser stopped reading) → cut off; it stays above every route timeout. Connections: `FIXED` pool, 500 per service, 1 s to get one, else 503
    (the default `ELASTIC` ignores the acquire timeout). A request is never sent twice once its headers are out. Calls to
-   auth-service: its budget + 2 s each, at most once, connections of their own for sign-ins and for the rest.
+   auth-service: its budget + 2 s each, at most once, connections and a breaker of their own for sign-ins, for sign-ups, for the account actions and for refresh
+   and sign-out.
 8. **After auth-service was asked, a sign-in has two answers about the password:** a session, or the one 401
    `INVALID_CREDENTIALS` at 1.15 s. A lost answer, a session that could not be stored and a slow Redis are that 401 too: a
    503 would tell that the password was right. 503 only when nothing was sent, or auth-service itself said so.
@@ -113,6 +117,15 @@ A new `OMS_GATEWAY_TOKEN_KEY` signs everyone out; a new `OMS_GATEWAY_LIMITER_KEY
 12. **Every request that may change something passes Origin and CSRF first**, sign-in included. The CSRF token is read from
     the header only, never from a form body.
 
+13. **After auth-service was asked to change a password, only its "not changed" answers keep the session** (the list in
+    `PasswordChangeFlow.decide`, by status and code; the same list as its `AuthControllerSliceTest.changePasswordAllowList`:
+    change both together). Anything else ends the session: a session that outlives a password that may be new is worse
+    than a needless sign-in. It is ended in Redis (retried) and, also when Redis fails, at the identity provider with the
+    refresh token read before the call. The user is always the session's own, never an id from the browser.
+14. **A password change does not undo a sign-out or a new sign-in** that came before its new session is stored: the session
+    moves on only if it still holds the token set the change began with (`StaffSessions.passwordChanged`). Accepted, as at
+    a sign-in: a sign-out between that step and the arrival of the new cookie finds no session, and the cookie then stands.
+
 ## What to alert on (no backend yet: workspace open question 70)
 
 `http.server.requests` by `status`: 503 (a service down, or no free connection), 504 (too slow), 500 (a bug);
@@ -120,8 +133,9 @@ A new `OMS_GATEWAY_TOKEN_KEY` signs everyone out; a new `OMS_GATEWAY_LIMITER_KEY
 connections). `gateway.tokens.decrypt_failed` > 0 (the token key changed or Redis was written to);
 `gateway.auth_client.refused` > 0 (auth-service refuses the gateway's own token: nobody can sign in); a rise of
 `gateway.refresh.refused` (refresh tokens used twice, or stolen), `gateway.sign_in.store_failed`,
-`gateway.session.end.failed` (also a sign-out that could not delete the session), `gateway.redis.unavailable` or `gateway.limit.refused`; the breakers `auth-sign-in` and
-`auth-session` open (`resilience4j.circuitbreaker.state`); readiness down after a start (no service token). The request line says `client-closed` when the browser went away: not a failure.
+`gateway.password_change.store_failed`, `gateway.password_change{outcome=unknown}`,
+`gateway.session.end.failed` (also a sign-out that could not delete the session), `gateway.redis.unavailable` or `gateway.limit.refused`; the breakers `auth-sign-in`, `auth-sign-up`,
+`auth-account` and `auth-session` open (`resilience4j.circuitbreaker.state`); readiness down after a start (no service token). The request line says `client-closed` when the browser went away: not a failure.
 
 ## Git workflow
 

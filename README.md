@@ -1,7 +1,7 @@
 # oms-gateway
 
 The only edge of the OMS (ADR 0009): proxies `/v1/store/**`, `/v1/inventory/**` and `/v1/order/**` to the
-services and owns the staff session (sign-in and sign-out under `/auth`), CSRF, the token relay and the
+services and owns the staff session (sign-in, sign-out, sign-up and the password under `/auth`), CSRF, the token relay and the
 per-address limits. Spring Cloud Gateway on WebFlux, Spring Boot 4.2, Java 21. No database, no oms-core.
 
 ```bash

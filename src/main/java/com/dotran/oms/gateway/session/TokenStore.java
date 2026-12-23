@@ -46,6 +46,9 @@ public class TokenStore {
 	/** Above the longest refresh call (6 s) and the store step after it. */
 	static final Duration LEASE = Duration.ofSeconds(10);
 
+	/** Above all of a password change: reads before it (0.6 s), its timeout (14 s), storing (2 s), ending (1.7 s). */
+	public static final Duration PASSWORD_CHANGE = Duration.ofSeconds(20);
+
 	private static final RedisScript<Long> CREATE = LuaScript.of("""
 			redis.call('HSET', KEYS[1], 'gen', 1, 'ct', ARGV[1])
 			redis.call('PEXPIRE', KEYS[1], ARGV[2])
@@ -132,6 +135,12 @@ public class TokenStore {
 						: result == 0 ? Refused.MOVED_ON : Refused.PASSWORD_CHANGING);
 	}
 
+	/** The set's refresh token; empty when there is no such set or it does not open. */
+	public Mono<String> refreshToken(String setId) {
+		return read(setId).map(stored -> stored.tokens().refreshToken())
+				.onErrorResume(TokenCipher.UnreadableException.class, unreadable -> Mono.empty());
+	}
+
 	/** Deletes the set and answers its refresh token, so the caller can end the session at the identity provider. */
 	public Mono<String> take(String setId) {
 		return redis.call(strings.execute(TAKE, List.of(key(setId)), List.of()).next())
@@ -150,6 +159,18 @@ public class TokenStore {
 
 	Mono<Void> release(String setId, String owner) {
 		return redis.call(strings.execute(RELEASE, List.of(leaseKey(setId)), List.of(owner)).then());
+	}
+
+	/**
+	 * The right to change this user's password; false while another request has it. While it is held, no refused refresh
+	 * deletes a session ({@link #endRefused}): the change ends the old tokens before the new ones are stored.
+	 */
+	public Mono<Boolean> leasePasswordChange(String userId, String owner) {
+		return redis.call(strings.opsForValue().setIfAbsent(passwordChangeKey(userId), owner, PASSWORD_CHANGE));
+	}
+
+	public Mono<Void> releasePasswordChange(String userId, String owner) {
+		return redis.call(strings.execute(RELEASE, List.of(passwordChangeKey(userId)), List.of(owner)).then());
 	}
 
 	Mono<LeaseState> leaseState(String setId) {
@@ -180,7 +201,7 @@ public class TokenStore {
 		return GatewayRedis.PREFIX + "refresh:" + setId;
 	}
 
-	/** Held while a password change runs (PR 2b, change password). */
+	/** Held while a password change runs. */
 	static String passwordChangeKey(String userId) {
 		return GatewayRedis.PREFIX + "pwchange:" + userId;
 	}

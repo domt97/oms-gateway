@@ -162,7 +162,8 @@ class SignInIT extends SessionIT {
 	void everyWriteNeedsTheCsrfTokenAndOneOfOurOrigins() throws Exception {
 		String session = signIn();
 		AUTH.received().clear();
-		for (String path : new String[] {"/auth/login", "/auth/logout", "/v1/store/merchants"}) {
+		for (String path : new String[] {"/auth/login", "/auth/logout", "/auth/sign-up", "/auth/password",
+				"/auth/sign-out-everywhere", "/v1/store/merchants"}) {
 			for (Map.Entry<String, HttpRequest.Builder> wrong : Map.of(
 					"no origin", request(path).header("X-XSRF-TOKEN", "t").header("Cookie", session + "; XSRF-TOKEN=t"),
 					"null origin", request(path).header("Origin", "null").header("X-XSRF-TOKEN", "t")
@@ -232,7 +233,7 @@ class SignInIT extends SessionIT {
 				assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
 			}
 		}
-		for (String path : new String[] {"/auth", "/auth/", "/auth/login/", "/auth/sign-up", "/auth/password", "/auth/me/x"}) {
+		for (String path : new String[] {"/auth", "/auth/", "/auth/login/", "/auth/register", "/auth/password/x", "/auth/me/x"}) {
 			assertError(get(path, "a=b"), 404, "NOT_FOUND");
 		}
 		assertThat(STORES.received()).isEmpty();

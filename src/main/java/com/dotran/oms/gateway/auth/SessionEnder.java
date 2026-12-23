@@ -57,10 +57,26 @@ public class SessionEnder implements DisposableBean {
 		});
 	}
 
-	/** At a sign-out: the session lives on, without its cookie, until its idle timeout. */
+	/** The same, also when Redis fails: then with the refresh token the caller read before. */
+	void endSet(String tokenSetId, String knownRefreshToken) {
+		submit(() -> {
+			String refreshToken;
+			try {
+				refreshToken = tokens.take(tokenSetId).block(LIMIT);
+			}
+			catch (RuntimeException redisFailed) {
+				refreshToken = knownRefreshToken;
+			}
+			if (refreshToken != null) { // else someone else has taken the set, and ends it
+				signOut(refreshToken);
+			}
+		});
+	}
+
+	/** The session lives on in Redis until its idle timeout, or until its tokens are refused. */
 	void notDeleted(Exception cause) {
 		metrics.counter("gateway.session.end.failed").increment();
-		log.warn("A session was not deleted at sign-out: cause={}", cause.getClass().getName());
+		log.warn("A session was not deleted: cause={}", cause.getClass().getName());
 	}
 
 	private void signOut(String refreshToken) {

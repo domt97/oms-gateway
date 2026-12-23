@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import com.dotran.oms.gateway.session.TokenStore;
+
 /** The shipped values, and what stops the startup. */
 @SpringBootTest
 class GatewayPropertiesTest {
@@ -28,10 +30,16 @@ class GatewayPropertiesTest {
 		assertThat(shipped.signIn().refusalTime()).isEqualTo(Duration.ofMillis(1150));
 		assertThat(shipped.signIn().storeDeadline()).isEqualTo(Duration.ofMillis(100));
 		assertThat(shipped.session().idleTimeout()).isEqualTo(Duration.ofMinutes(30));
-		// auth-service's budgets (5 s, 4 s, 3 s) + 2 s.
+		assertThat(shipped.signUp().perHour()).isEqualTo(10);
+		// auth-service's budgets (5 s, 4 s, 3 s, 6 s, 4 s, 12 s) + 2 s.
 		assertThat(shipped.auth().signInTimeout()).isEqualTo(Duration.ofSeconds(7));
 		assertThat(shipped.auth().refreshTimeout()).isEqualTo(Duration.ofSeconds(6));
 		assertThat(shipped.auth().signOutTimeout()).isEqualTo(Duration.ofSeconds(5));
+		assertThat(shipped.auth().signUpTimeout()).isEqualTo(Duration.ofSeconds(8));
+		assertThat(shipped.auth().signOutEverywhereTimeout()).isEqualTo(Duration.ofSeconds(6));
+		assertThat(shipped.auth().passwordTimeout()).isEqualTo(Duration.ofSeconds(14));
+		// The lease covers the reads before the call (0.6 s), storing (2 s) and ending (1.7 s) a session after it.
+		assertThat(TokenStore.PASSWORD_CHANGE).isGreaterThan(shipped.auth().passwordTimeout().plusMillis(4300));
 	}
 
 	@Test
@@ -50,7 +58,7 @@ class GatewayPropertiesTest {
 	}
 
 	private static GatewayProperties with(List<String> origins, String tokenKey, String limiterKey, String secret) {
-		return new GatewayProperties(origins, true, 0, tokenKey, limiterKey, null, null, null,
+		return new GatewayProperties(origins, true, 0, tokenKey, limiterKey, null, null, null, null,
 				new GatewayProperties.ServiceToken(URI.create("http://x"), "oms-gateway", secret));
 	}
 }
