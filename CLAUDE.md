@@ -15,8 +15,8 @@ refresh tokens (Redis, AES-GCM), the token relay with refresh, the per-address l
 and no business data** (an edge component: ADR 0009; workspace `new-service` skill, *edge component*): no `domain` or `application` layer, no database, no oms-core. Port
 **8078**; actuator on the management port **9078**.
 
-**Status:** step 7d is built. oms-web does not call the gateway yet (step 8). The relay has run against stubs only, not
-against the real stores-, inventory- and order-service.
+**Status:** step 7d is built. Its browser client is oms-web (step 8, part 1a). The tests run the relay against
+stubs; against the real stores-, inventory- and order-service it is checked by hand (workspace plan, smoke list).
 
 ## Stack
 
