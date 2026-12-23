@@ -15,6 +15,7 @@ import org.springframework.web.server.WebFilterChain;
 
 import com.dotran.oms.gateway.error.ClientGone;
 import com.dotran.oms.gateway.error.EdgeErrorHandler;
+import com.dotran.oms.gateway.logging.UserId;
 
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.SignalType;
@@ -50,7 +51,8 @@ public class RequestContextFilter implements WebFilter {
 		exchange.getResponse().getHeaders().set(RequestId.HEADER, requestId);
 		AtomicReference<Throwable> cutOff = new AtomicReference<>();
 		return Mono.defer(() -> chain.filter(exchange))
-				.onErrorResume(error -> errors.handle(exchange, error))
+				.onErrorResume(error -> Mono.defer(() -> errors.handle(exchange, error))
+						.contextWrite(context -> UserId.in(context, exchange)))
 				.doOnError(cutOff::set)
 				.doFinally(signal -> logRequest(exchange, requestId, start, signal, cutOff.get()))
 				.contextWrite(context -> context.put(RequestId.KEY, requestId));
@@ -71,7 +73,9 @@ public class RequestContextFilter implements WebFilter {
 			outcome += " cut-off";
 		}
 		// Explicit, so the line has its id whatever thread ends the request.
-		try (MDC.MDCCloseable ignored = MDC.putCloseable(RequestId.KEY, requestId)) {
+		String userId = UserId.of(exchange);
+		try (MDC.MDCCloseable ignored = MDC.putCloseable(RequestId.KEY, requestId);
+				MDC.MDCCloseable user = userId == null ? null : MDC.putCloseable(UserId.KEY, userId)) {
 			log.info("{} {} {} {}ms", exchange.getRequest().getMethod(), path, outcome,
 					(System.nanoTime() - start) / 1_000_000);
 		}

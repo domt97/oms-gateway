@@ -1,0 +1,10 @@
+# Test values for the settings that have no default. Nothing listens on port 1: a test that needs Redis or auth-service
+# starts its own.
+GATEWAY_ALLOWED_ORIGINS: http://localhost:5173,https://shop.example
+GATEWAY_TRUSTED_PROXY_HOPS: 0
+OMS_GATEWAY_TOKEN_KEY: dGVzdC1vbmx5LXRva2VuLWtleS0wMTIzNDU2Nzg5MCE=
+OMS_GATEWAY_LIMITER_KEY: test-only-address-limiter-key-0123456789
+OMS_GATEWAY_CLIENT_SECRET: s3cret-client
+KEYCLOAK_BASE_URL: http://localhost:1
+AUTH_SERVICE_URL: http://localhost:1
+REDIS_PORT: 1

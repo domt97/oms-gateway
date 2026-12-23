@@ -1,1 +1,2 @@
 com.dotran.oms.gateway.logging.RequestIdAccessor
+com.dotran.oms.gateway.logging.UserId

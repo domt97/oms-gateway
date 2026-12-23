@@ -21,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ErrorResponseWriter {
 
 	/** The gateway's own 503s: a service is down (plan 7d). */
-	private static final String RETRY_AFTER_SECONDS = "5";
+	private static final long RETRY_AFTER_SECONDS = 5;
 
 	private final JsonMapper json;
 
@@ -30,6 +30,12 @@ public class ErrorResponseWriter {
 	}
 
 	public Mono<Void> write(ServerWebExchange exchange, HttpStatusCode status, ErrorCode code, String message) {
+		return write(exchange, status, code, message, status.value() == 503 ? RETRY_AFTER_SECONDS : 0);
+	}
+
+	/** @param retryAfterSeconds 0: no {@code Retry-After} */
+	public Mono<Void> write(ServerWebExchange exchange, HttpStatusCode status, ErrorCode code, String message,
+			long retryAfterSeconds) {
 		return Mono.defer(() -> {
 			ServerHttpResponse response = exchange.getResponse();
 			byte[] body = json.writeValueAsBytes(new ErrorResponse(Instant.now(), status.value(), message, null,
@@ -43,8 +49,8 @@ public class ErrorResponseWriter {
 			headers.setContentType(MediaType.APPLICATION_JSON);
 			headers.setContentLength(body.length);
 			headers.setCacheControl(CacheControl.noStore());
-			if (status.value() == 503) {
-				headers.set(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS);
+			if (retryAfterSeconds > 0) {
+				headers.set(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSeconds));
 			}
 			DataBuffer buffer = response.bufferFactory().wrap(body);
 			return response.writeWith(Mono.just(buffer));

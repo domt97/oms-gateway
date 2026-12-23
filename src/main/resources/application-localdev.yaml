@@ -1,0 +1,12 @@
+# Local only: never used elsewhere. Plain http, no proxy in front, the local Keycloak of the development repo.
+oms:
+  gateway:
+    allowed-origins: ${GATEWAY_ALLOWED_ORIGINS:http://localhost:5173}
+    secure-cookies: false
+    trusted-proxy-hops: 0
+    token-key: ${OMS_GATEWAY_TOKEN_KEY:bG9jYWwtb25seS10b2tlbi1rZXktMDEyMzQ1Njc4OSE=}
+    limiter-key: ${OMS_GATEWAY_LIMITER_KEY:local-only-address-limiter-key-0123456789}
+    service-token:
+      uri: ${KEYCLOAK_BASE_URL:http://localhost:8180}/realms/oms/protocol/openid-connect/token
+      # docker/keycloak/secrets/keycloak.env.example of the development repo.
+      client-secret: ${OMS_GATEWAY_CLIENT_SECRET:local-oms-gateway-secret}

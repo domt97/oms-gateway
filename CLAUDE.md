@@ -15,10 +15,10 @@ refresh tokens (Redis, AES-GCM), the token relay with refresh, the per-address l
 and no business data** (an edge component: ADR 0009; workspace `new-service` skill, *edge component*): no `domain` or `application` layer, no database, no oms-core. Port
 **8078**; actuator on the management port **9078**.
 
-**Status: the edge routes work, there is no session yet.** Open: the four anonymous storefront GETs
-(`SecurityConfig.ANONYMOUS_READS`, never with a token), and health and metrics on 9078. Every other `/v1` request
-answers 401 `UNAUTHENTICATED`, so CSRF is off until the session brings it. The next 7d PRs: PR 2a `feature/session-relay` (session, CSRF, token store, sign-in, `/auth/me`, logout, relay
-and lease, limits, audit), PR 2b `feature/account-actions` (sign-up, change password, sign out everywhere).
+**Status:** the routes, the session, sign-in, sign-out, `/auth/me`, the relay with refresh and the sign-in limit work.
+Not built (PR 2b `feature/account-actions`): sign-up with its limit, change password, sign out everywhere. The relay
+already respects the password-change lease `oms:gw:pwchange:{userId}`; nothing takes it yet. oms-web does not call the
+gateway yet (step 8).
 
 ## Stack
 
@@ -31,37 +31,64 @@ line: the services and oms-core stay on their own until their upgrade (open ques
 ```
 com.dotran.oms.gateway
 ├── OmsGatewayApplication
+├── config     GatewayProperties (oms.gateway.*: a missing or weak setting stops the startup)
 ├── edge       RequestContextFilter (request id, error answers, the request line), PathGuardFilter + PathGuard (400/404),
-│              BodyLimitFilter (1 MB → 413), OutboundRequestHeaders / DownstreamResponseHeaders (what crosses the edge),
-│              ProxyClientConfig, ManagementPort (did the request arrive on 9078?)
+│              BodyLimitFilter (1 MB on /v1, 4 KB on /auth → 413), OutboundRequestHeaders (also adds the session's token) /
+│              DownstreamResponseHeaders (what crosses the edge), ProxyClientConfig, ManagementPort (arrived on 9078?)
+├── security   SecurityConfig (what is open, what needs a session), CsrfSettings (CSRF header = cookie, Origin allow-list)
+├── session    GatewayRedis (every Redis call: down or slow → 503), StaffSessions (the session), SessionCookie,
+│              TokenStore + TokenCipher (the encrypted token sets, leases), SessionRelay (session → access token, refresh),
+│              Detached (work a closed browser connection must not cancel), LuaScript
+├── auth       AuthController (/auth/csrf, login, me, logout), SignInFlow, AuthClient (calls to auth-service),
+│              ServiceTokenHolder (the gateway's own token; readiness), SessionEnder (sign-outs after the answer)
+├── limit      ClientAddresses + ClientAddress (who is calling), AddressLimiter (BR-USR-10)
+├── audit      AuditLog (BR-USR-12)
 ├── error      ErrorResponse (copy of oms-core's), ErrorCode, ErrorResponseWriter, EdgeErrorHandler (failure → 503/504/413/500),
-│              PayloadTooLargeException, ClientGone (the browser left), ResponseCutOffException (broken off after the headers)
-├── logging    RequestIdAccessor (Reactor context → MDC)
-└── security   SecurityConfig (what is open; no login page, HTTP Basic or saved requests)
+│              AuthUnavailableException, PayloadTooLargeException, ClientGone (the browser left),
+│              ResponseCutOffException (broken off after the headers)
+└── logging    RequestIdAccessor, UserId (Reactor context → MDC)
 ```
 
-Order of a request: `RequestContextFilter` → `PathGuardFilter` → `BodyLimitFilter` → Spring Security → route
-(`application.yaml`) → header filters → the service. Spring runs the filters and the security chain on the management
-port too: a new `WebFilter` meant for the edge asks `ManagementPort` first.
+Order of a request: `RequestContextFilter` → `PathGuardFilter` → `BodyLimitFilter` → Spring Security (Origin → CSRF →
+session and token through `SessionRelay`) → `UserId` filter (it needs the session) → route (`application.yaml`) or
+`AuthController` → header filters → the service. Spring runs the filters and the security chain on the management port too: a new `WebFilter` meant
+for the edge asks `ManagementPort` first; the chain itself refuses every edge path there.
 
-Packages are added by the 7d PRs by concern (for example `session`, `relay`, `limit`, `auth`,
-`audit`); keep this tree up to date with each one.
+Sign-in: the address limit (before anything of the body is read) → the body → an existing session looked up →
+auth-service, asked once → the token set and the session stored within 100 ms → cookie. Keep this tree up to date.
+
+## Redis
+
+One primary, **not a cluster** (the scripts use keys of different slots). Every key starts with `oms:gw:`:
+
+| Key | Holds | Ends |
+|---|---|---|
+| `session:sessions:{id}` | the user's id, name and `tokenSetId`; text and numbers only | 30 min idle (pushed back at most once a minute) |
+| `tokens:{setId}` | `gen` and `ct`, the tokens encrypted (AES-GCM, bound to `setId`) | with the refresh token |
+| `refresh:{setId}` | who may refresh this set now | 10 s |
+| `limit:signin:{minute}:{HMAC of the address}` | a count | 5 s after the minute |
+
+A new `OMS_GATEWAY_TOKEN_KEY` signs everyone out; a new `OMS_GATEWAY_LIMITER_KEY` resets the limits.
 
 ## Invariants (security boundary: passwords, tokens and session cookies pass through here)
 
 1. **Reactive only: no blocking call on a Netty thread** (Redis, HTTP, files, `Thread.sleep`, synchronous log
-   appenders). BlockHound fails the tests on one (from PR 1); any `allowBlockingCallsInside` entry is named and
-   justified here (none today). `UUID.randomUUID()` and `SecureRandom` count: they read `/dev/urandom`.
+   appenders). BlockHound fails the tests on one; every exception is named here and in `support/BlockingCalls`. Today:
+   Lettuce's `SharedLock` (`incrementWriters`, `doExclusive`) and Spring Data's `LettuceConnectionFactory.doInLock`, both
+   held for a few instructions once connected. The first connection is opened inside `doInLock` too, which BlockHound then
+   does not see: only the scheduler opens it, and `GatewayRedis.call` lets no request through before (`connected`). `UUID.randomUUID()` and `SecureRandom` count (`/dev/urandom`): on `boundedElastic`. Scripts are `LuaScript`s:
+   Spring Data's own hashes behind a lock.
 2. **Nothing secret in a log line**, `toString`, exception message or metric: passwords, tokens, cookies, the CSRF
    token, client secrets, `Authorization` values, query strings. No Reactor Netty wiretap or access log. The client's
    address belongs in the audit log only: `reactor.netty.http.server`, `reactor.netty.channel` and
    `reactor.netty.transport` are off because their warnings and errors carry it. The log
    pins in `application.yaml` are never lowered (`LoggingConfigTest`, `SecretLoggingIT` with the root at TRACE).
-   `EdgeErrorHandler` logs exception types, never messages.
+   `EdgeErrorHandler` logs exception types, never messages. The address appears only in `oms.gateway.audit`, which has an
+   appender of its own.
 3. **Never trust forwarded headers** (`server.forward-headers-strategy: none`; Spring Cloud Gateway's own
    `Forwarded` / `X-Forwarded-*` off: it adds them only with trusted proxies configured, which this gateway never sets,
-   and the properties are off as a second guard; `OmsGatewayApplicationTests`): the client address comes only from the gateway's resolver with the known proxy
-   hops, and the client's forwarding headers are stripped only from the outbound request, after it is resolved.
+   and the properties are off as a second guard; `OmsGatewayApplicationTests`): the client address comes only from `ClientAddresses` with the known proxy
+   hops (fewer entries than hops, or no address → 503, never the proxy's own), and the client's forwarding headers are stripped only from the outbound request, after it is resolved.
 4. **`/internal/**`, `/actuator/**` and `/v1/*/admin/**` are never routed**; actuator only on 9078 (health and metrics; Redis
    left out), its `gateway` endpoint off (`management.endpoint.gateway.access: none`); routes fixed in configuration,
    none defined at run time.
@@ -73,13 +100,28 @@ Packages are added by the 7d PRs by concern (for example `session`, `relay`, `li
    connection (`ResponseCutOffException`).
 7. **Timeouts:** connect 1 s; response headers 20 s (import 70 s) → 504; 75 s without a byte of an answer moving (the
    service is silent or the browser stopped reading) → cut off; it stays above every route timeout. Connections: `FIXED` pool, 500 per service, 1 s to get one, else 503
-   (the default `ELASTIC` ignores the acquire timeout). A request is never sent twice once its headers are out.
+   (the default `ELASTIC` ignores the acquire timeout). A request is never sent twice once its headers are out. Calls to
+   auth-service: its budget + 2 s each, at most once, connections of their own for sign-ins and for the rest.
+8. **After auth-service was asked, a sign-in has two answers about the password:** a session, or the one 401
+   `INVALID_CREDENTIALS` at 1.15 s. A lost answer, a session that could not be stored and a slow Redis are that 401 too: a
+   503 would tell that the password was right. 503 only when nothing was sent, or auth-service itself said so.
+9. **At most one refresh per token set, across instances** (lease): a refresh token works once, and using it again
+   makes the identity provider refuse every later refresh of that session. A refresh and a sign-in run to their end when the browser goes away (`Detached`).
+10. **A late request never undoes a newer one:** token sets change only at the generation that was read, a session is
+    deleted only while it still names the set that ended, and a 401 never clears the cookie (only a sign-out does).
+11. **401 means signed out, 503 means unknown.** Redis or auth-service down never answers 401; a sign-out always answers 204.
+12. **Every request that may change something passes Origin and CSRF first**, sign-in included. The CSRF token is read from
+    the header only, never from a form body.
 
 ## What to alert on (no backend yet: workspace open question 70)
 
 `http.server.requests` by `status`: 503 (a service down, or no free connection), 504 (too slow), 500 (a bug);
 `reactor.netty.connection.provider.pending.connections` > 0 for a minute (a hung service is using up its 500
-connections). The request line says `client-closed` when the browser went away: not a failure.
+connections). `gateway.tokens.decrypt_failed` > 0 (the token key changed or Redis was written to);
+`gateway.auth_client.refused` > 0 (auth-service refuses the gateway's own token: nobody can sign in); a rise of
+`gateway.refresh.refused` (refresh tokens used twice, or stolen), `gateway.sign_in.store_failed`,
+`gateway.session.end.failed` (also a sign-out that could not delete the session), `gateway.redis.unavailable` or `gateway.limit.refused`; the breakers `auth-sign-in` and
+`auth-session` open (`resilience4j.circuitbreaker.state`); readiness down after a start (no service token). The request line says `client-closed` when the browser went away: not a failure.
 
 ## Git workflow
 
@@ -90,8 +132,12 @@ into `develop`. Never push to `master` or `develop`.
 
 - JDK 21 must be installed locally (a Gradle toolchain, no auto-download; CI uses Temurin 21). The wrapper pins
   Gradle 9.9.4 with its checksum. `./gradlew test`: unit and config tests (no Docker). `./gradlew integrationTest`: the real
-  server, `EdgeDefaultsIT` on 8078 and 9078 (they must be free), the others (base class `support/EdgeIT`) on random ports
+  server (Docker is needed: a Redis container), `EdgeDefaultsIT` on 8078 and 9078 (they must be free), the others (base class `support/EdgeIT`) on random ports
   in front of stub services; not part of `test` or `check`. Both together, faster:
   `./gradlew test integrationTest --parallel --configuration-cache`.
-- Run: `./gradlew bootRun` (ports 8078 and 9078; `SERVER_PORT` and `MANAGEMENT_PORT` override them). Services: `STORES_SERVICE_URL`,
-  `INVENTORY_SERVICE_URL`, `ORDER_SERVICE_URL` (default: their local ports).
+- Run: `SPRING_PROFILES_ACTIVE=localdev ./gradlew bootRun` (ports 8078 and 9078; `SERVER_PORT` and `MANAGEMENT_PORT` override them). Services: `STORES_SERVICE_URL`,
+  `INVENTORY_SERVICE_URL`, `ORDER_SERVICE_URL`, `AUTH_SERVICE_URL` (default: their local ports). It needs Redis
+  (`REDIS_HOST`, `REDIS_PORT`), Keycloak and auth-service from the workspace's `development` setup.
+- Settings without a default outside `localdev`: `GATEWAY_ALLOWED_ORIGINS`, `GATEWAY_TRUSTED_PROXY_HOPS`,
+  `OMS_GATEWAY_TOKEN_KEY` (32 bytes, Base64), `OMS_GATEWAY_LIMITER_KEY` (32 bytes or more), `OMS_GATEWAY_CLIENT_SECRET`,
+  `KEYCLOAK_BASE_URL`. A wrong number of proxy hops makes everyone share one limit, or lets anyone evade it.

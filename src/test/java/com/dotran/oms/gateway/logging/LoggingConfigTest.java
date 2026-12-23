@@ -56,15 +56,25 @@ class LoggingConfigTest {
 
 	@Test
 	void everyLineGoesThroughANonBlockingQueue() {
-		Iterator<Appender<ILoggingEvent>> appenders = logger(Logger.ROOT_LOGGER_NAME).iteratorForAppenders();
-		int async = 0;
-		while (appenders.hasNext()) {
-			Appender<ILoggingEvent> appender = appenders.next();
-			assertThat(appender).isInstanceOf(AsyncAppender.class);
-			assertThat(((AsyncAppender) appender).isNeverBlock()).isTrue();
-			async++;
-		}
-		assertThat(async).isEqualTo(1);
+		assertOneNonBlockingQueue(logger(Logger.ROOT_LOGGER_NAME));
+	}
+
+	/** The client's address: in its own appender, and in no other (BR-USR-12). */
+	@Test
+	void theAuditLogHasAQueueOfItsOwn() {
+		Logger audit = logger("oms.gateway.audit");
+		assertThat(audit.isAdditive()).isFalse();
+		assertThat(audit.getLevel()).isEqualTo(Level.INFO);
+		assertOneNonBlockingQueue(audit);
+		assertThat(audit.iteratorForAppenders().next().getName()).isEqualTo("AUDIT");
+	}
+
+	private static void assertOneNonBlockingQueue(Logger logger) {
+		Iterator<Appender<ILoggingEvent>> appenders = logger.iteratorForAppenders();
+		Appender<ILoggingEvent> only = appenders.next();
+		assertThat(appenders.hasNext()).isFalse();
+		assertThat(only).isInstanceOf(AsyncAppender.class);
+		assertThat(((AsyncAppender) only).isNeverBlock()).isTrue();
 	}
 
 	private static Logger logger(String name) {

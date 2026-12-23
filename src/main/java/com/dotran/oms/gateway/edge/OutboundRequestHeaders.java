@@ -9,9 +9,11 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 
+import com.dotran.oms.gateway.session.SessionRelay;
+
 /**
  * What a service receives: never the browser's cookies, credentials, forwarding headers or any {@code X-Oms-*} header,
- * always the gateway's request id. Works on the outbound copy only: the incoming request keeps its headers, from which
+ * always the gateway's request id, and the session's access token when SecurityConfig asked for a session. Works on the outbound copy only: the incoming request keeps its headers, from which
  * the client address is resolved. Runs after Spring Cloud Gateway's hop-by-hop filter, so a client cannot have the
  * request id removed by naming it in {@code Connection}.
  */
@@ -31,6 +33,10 @@ public class OutboundRequestHeaders implements HttpHeadersFilter, Ordered {
 			}
 		});
 		out.set(RequestId.HEADER, RequestId.of(exchange));
+		SessionRelay.Access access = SessionRelay.of(exchange);
+		if (access != null) {
+			out.setBearerAuth(access.accessToken());
+		}
 		return out;
 	}
 
