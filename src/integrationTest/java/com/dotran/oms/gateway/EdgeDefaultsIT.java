@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 /**
- * The real server on its fixed ports (8078, management 9078): the skeleton refuses everything but the health check, and
+ * The real server on its fixed ports (8078, management 9078): the edge refuses every path without a session, and
  * never offers a login page, HTTP Basic or Spring Cloud Gateway's actuator endpoint.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)
@@ -47,9 +47,9 @@ class EdgeDefaultsIT {
 	}
 
 	@Test
-	void managementPortServesHealthOnly() throws Exception {
+	void managementPortServesHealthAndMetricsOnly() throws Exception {
 		assertThat(get(9078, "/actuator/health", "application/json").statusCode()).isEqualTo(200);
-		// SecurityConfig's chain also covers the management port: anything but health is refused (401, not 404).
+		// SecurityConfig's chain also covers the management port: anything but health and metrics is refused (401, not 404).
 		for (String path : new String[] {"/actuator", "/actuator/gateway/routes", "/actuator/env", "/nothing"}) {
 			assertThat(get(9078, path, "application/json").statusCode()).as(path).isEqualTo(401);
 		}
