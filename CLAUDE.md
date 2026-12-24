@@ -3,8 +3,9 @@
 Part of the OMS. System-wide map, rules and other services: **`oms-workspace`**
 (https://github.com/domt97/oms-workspace — `CLAUDE.md`, `architecture/`). The design of this component is ADR 0009 (staff
 sign-in through an OMS form), its technology ADR 0009 *Gateway technology*; its rules are BR-USR-10 (per-address limits)
-and BR-USR-12 (audit); its rollout is step 7d of `architecture/plans/store-staff-auth.md` ("oms-gateway, step 7d": the
-design, refinements R1–R25 and the tests). How much review a change gets: workspace `CLAUDE.md` → *Review policy*.
+and BR-USR-12 (audit); its flow is
+`architecture/flows/store-staff-access.md`. Refinements R1–R25 are in the last version of the deleted rollout plan,
+linked from ADR 0008 *Rollout*. How much review a change gets: workspace `CLAUDE.md` → *Review policy*.
 Branches and CI: workspace `architecture/delivery.md`.
 
 ## Owns
@@ -15,8 +16,10 @@ refresh tokens (Redis, AES-GCM), the token relay with refresh, the per-address l
 and no business data** (an edge component: ADR 0009; workspace `new-service` skill, *edge component*): no `domain` or `application` layer, no database, no oms-core. Port
 **8078**; actuator on the management port **9078**.
 
-**Status:** step 7d is built. Its browser client is oms-web (step 8, part 1a). The tests run the relay against
-stubs; against the real stores-, inventory- and order-service it is checked by hand (workspace plan, smoke list).
+**Status:** step 7d is built. Its browser client is oms-web. The tests run the relay against
+stubs; against the real stores-, inventory- and order-service it is checked by hand. Repeat
+that check when the relay or a service's token check changes: a read and a write on each service, a non-member (404), a
+token refresh, a password change, sign out everywhere.
 
 ## Stack
 
