@@ -59,6 +59,10 @@ spring:
               uri: ${CUSTOMER_SERVICE_URL:http://localhost:8098}
               predicates:
                 - Path=/v1/customer/**
+            - id: cart
+              uri: ${CART_SERVICE_URL:http://localhost:8108}
+              predicates:
+                - Path=/v1/cart/**
   data:
     redis:
       # Sessions, tokens and limits. User and password from SPRING_DATA_REDIS_USERNAME and SPRING_DATA_REDIS_PASSWORD.
