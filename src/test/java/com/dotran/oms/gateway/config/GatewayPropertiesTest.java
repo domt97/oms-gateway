@@ -30,7 +30,7 @@ class GatewayPropertiesTest {
 		assertThat(shipped.signIn().refusalTime()).isEqualTo(Duration.ofMillis(1150));
 		assertThat(shipped.signIn().storeDeadline()).isEqualTo(Duration.ofMillis(100));
 		assertThat(shipped.session().idleTimeout()).isEqualTo(Duration.ofMinutes(30));
-		assertThat(shipped.signUp().perHour()).isEqualTo(10);
+		assertThat(shipped.signUp().perHour()).isEqualTo(30);
 		// auth-service's budgets (5 s, 4 s, 3 s, 6 s, 4 s, 12 s) + 2 s.
 		assertThat(shipped.auth().signInTimeout()).isEqualTo(Duration.ofSeconds(7));
 		assertThat(shipped.auth().refreshTimeout()).isEqualTo(Duration.ofSeconds(6));

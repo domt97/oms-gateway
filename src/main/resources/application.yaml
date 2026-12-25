@@ -55,6 +55,10 @@ spring:
               uri: ${ORDER_SERVICE_URL:http://localhost:8068}
               predicates:
                 - Path=/v1/order/**
+            - id: customer
+              uri: ${CUSTOMER_SERVICE_URL:http://localhost:8098}
+              predicates:
+                - Path=/v1/customer/**
   data:
     redis:
       # Sessions, tokens and limits. User and password from SPRING_DATA_REDIS_USERNAME and SPRING_DATA_REDIS_PASSWORD.
@@ -106,7 +110,7 @@ oms:
       store-deadline: 100ms
     sign-up:
       # BR-USR-10, per network address and clock hour.
-      per-hour: 10
+      per-hour: 30
     auth:
       url: ${AUTH_SERVICE_URL:http://localhost:8088}
       # auth-service's budget for the call + 2 s. Raise both together.

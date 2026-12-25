@@ -1,25 +1,26 @@
 # oms-gateway — the only edge of the OMS
 
-Part of the OMS. System-wide map, rules and other services: **`oms-workspace`**
-(https://github.com/domt97/oms-workspace — `CLAUDE.md`, `architecture/`). The design of this component is ADR 0009 (staff
-sign-in through an OMS form), its technology ADR 0009 *Gateway technology*; its rules are BR-USR-10 (per-address limits)
-and BR-USR-12 (audit); its flow is
-`architecture/flows/store-staff-access.md`. Refinements R1–R25 are in the last version of the deleted rollout plan,
-linked from ADR 0008 *Rollout*. How much review a change gets: workspace `CLAUDE.md` → *Review policy*.
-Branches and CI: workspace `architecture/delivery.md`.
+Part of the OMS. System-wide map, rules and other services: **`oms-workspace`** (https://github.com/domt97/oms-workspace
+— `CLAUDE.md`, `architecture/`). The design of this component is ADR 0009 (staff sign-in through an OMS form) and ADR
+0010 (customers use the same account and session), its technology ADR 0009 *Gateway technology*; its rules are BR-USR-10
+(per-address limits) and BR-USR-12 (audit); its flow is `architecture/flows/store-staff-access.md` and
+`customer-accounts.md`. Refinements R1–R25 are in the last version of the deleted rollout plan, linked from ADR 0008
+*Rollout*. How much review a change gets: workspace `CLAUDE.md` → *Review policy*. Branches and CI: workspace
+`architecture/delivery.md`.
 
 ## Owns
 
-The browser's only entry point: the proxied routes `/v1/store/**`, `/v1/inventory/**` and `/v1/order/**`, and the
-`/auth/**` handlers that call auth-service. It owns the staff session (Redis, `OMS_SESSION`), CSRF, the access and
-refresh tokens (Redis, AES-GCM), the token relay with refresh, the per-address limits and their audit. **No domain model
-and no business data** (an edge component: ADR 0009; workspace `new-service` skill, *edge component*): no `domain` or `application` layer, no database, no oms-core. Port
-**8078**; actuator on the management port **9078**.
+The browser's only entry point: the proxied routes `/v1/store/**`, `/v1/inventory/**`, `/v1/order/**` and
+`/v1/customer/**`, and the `/auth/**` handlers that call auth-service. It owns the session (Redis, `OMS_SESSION`; one
+for staff and customers, the classes still say *staff*), CSRF, the access and refresh tokens (Redis, AES-GCM), the token
+relay with refresh, the per-address limits and their audit. **No domain model and no business data** (an edge component:
+ADR 0009; workspace `new-service` skill, *edge component*): no `domain` or `application` layer, no database, no
+oms-core. Port **8078**; actuator on the management port **9078**.
 
-**Status:** step 7d is built. Its browser client is oms-web. The tests run the relay against
-stubs; against the real stores-, inventory- and order-service it is checked by hand. Repeat
-that check when the relay or a service's token check changes: a read and a write on each service, a non-member (404), a
-token refresh, a password change, sign out everywhere.
+**Status:** step 7d is built. Its browser client is oms-web. The tests run the relay against stubs; against the real
+stores-, inventory-, order- and customer-service it is checked by hand. Repeat that check when the relay or a service's
+token check changes: a read and a write on each service, a non-member (404), a token refresh, a password change, sign
+out everywhere.
 
 ## Stack
 
@@ -153,7 +154,7 @@ into `develop`. Never push to `master` or `develop`.
   in front of stub services; not part of `test` or `check`. Both together, faster:
   `./gradlew test integrationTest --parallel --configuration-cache`.
 - Run: `SPRING_PROFILES_ACTIVE=localdev ./gradlew bootRun` (ports 8078 and 9078; `SERVER_PORT` and `MANAGEMENT_PORT` override them). Services: `STORES_SERVICE_URL`,
-  `INVENTORY_SERVICE_URL`, `ORDER_SERVICE_URL`, `AUTH_SERVICE_URL` (default: their local ports). It needs Redis
+  `INVENTORY_SERVICE_URL`, `ORDER_SERVICE_URL`, `CUSTOMER_SERVICE_URL`, `AUTH_SERVICE_URL` (default: their local ports). It needs Redis
   (`REDIS_HOST`, `REDIS_PORT`), Keycloak and auth-service from the workspace's `development` setup.
 - Settings without a default outside `localdev`: `GATEWAY_ALLOWED_ORIGINS`, `GATEWAY_TRUSTED_PROXY_HOPS`,
   `OMS_GATEWAY_TOKEN_KEY` (32 bytes, Base64), `OMS_GATEWAY_LIMITER_KEY` (32 bytes or more), `OMS_GATEWAY_CLIENT_SECRET`,

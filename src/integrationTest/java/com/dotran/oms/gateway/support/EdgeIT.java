@@ -19,7 +19,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** The real server in front of three stub services, with short timeouts and two connections per service. */
+/** The real server in front of four stub services, with short timeouts and two connections per service. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"management.server.port=0", "GATEWAY_RESPONSE_TIMEOUT=2s", "GATEWAY_IMPORT_TIMEOUT_MS=4000",
 		"GATEWAY_STALLED_RESPONSE_TIMEOUT=5s", "GATEWAY_MAX_CONNECTIONS=2"})
@@ -30,6 +30,7 @@ public abstract class EdgeIT {
 	protected static final StubService STORES = new StubService("stores");
 	protected static final StubService INVENTORY = new StubService("inventory");
 	protected static final StubService ORDERS = new StubService("orders");
+	protected static final StubService CUSTOMERS = new StubService("customers");
 
 	protected final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
 			.connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
@@ -45,6 +46,7 @@ public abstract class EdgeIT {
 		registry.add("STORES_SERVICE_URL", STORES::url);
 		registry.add("INVENTORY_SERVICE_URL", INVENTORY::url);
 		registry.add("ORDER_SERVICE_URL", ORDERS::url);
+		registry.add("CUSTOMER_SERVICE_URL", CUSTOMERS::url);
 	}
 
 	@BeforeEach
@@ -52,6 +54,7 @@ public abstract class EdgeIT {
 		STORES.reset();
 		INVENTORY.reset();
 		ORDERS.reset();
+		CUSTOMERS.reset();
 		BlockingCalls.drain();
 	}
 

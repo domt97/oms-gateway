@@ -82,7 +82,8 @@ class OmsGatewayApplicationTests {
 				tuple("store-product-import", "http://localhost:8048"),
 				tuple("store", "http://localhost:8048"),
 				tuple("inventory", "http://localhost:8058"),
-				tuple("order", "http://localhost:8068"));
+				tuple("order", "http://localhost:8068"),
+				tuple("customer", "http://localhost:8098"));
 		assertThat(routes.get(0).getMetadata()).containsEntry("response-timeout", "70000");
 		assertThat(client.getResponseTimeout()).isEqualTo(Duration.ofSeconds(20));
 		assertThat(client.getConnectTimeout()).isEqualTo(1000);
