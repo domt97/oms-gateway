@@ -45,7 +45,9 @@ class EdgeRoutesIT extends EdgeIT {
 			"POST, /v1/store/merchants/m1/stores/s1/products/import", "DELETE, /v1/store/merchants/m1/stores/s1",
 			"GET, /v1/inventory/inventories/i1", "POST, /v1/inventory/inventories/i1",
 			"GET, /v1/order/merchants/m1/stores/s1/orders", "POST, /v1/order/merchants/m1/stores/s1/orders/o1/accept",
-			"GET, /v1/customer/me", "PUT, /v1/customer/me", "DELETE, /v1/customer/me"})
+			"GET, /v1/customer/me", "PUT, /v1/customer/me", "DELETE, /v1/customer/me",
+			"GET, /v1/cart/me", "GET, /v1/cart/me/summary", "POST, /v1/cart/me/lines", "PUT, /v1/cart/me/lines/l1",
+			"DELETE, /v1/cart/me/lines/l1", "POST, /v1/cart/me/clear"})
 	void everythingElseNeedsASession(String method, String path) throws Exception {
 		HttpResponse<String> response = send(request(path).header("Authorization", "Bearer forged")
 				.header("Origin", "http://localhost:5173").header("Cookie", "XSRF-TOKEN=t").header("X-XSRF-TOKEN", "t")
@@ -60,7 +62,7 @@ class EdgeRoutesIT extends EdgeIT {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"/internal/v1/store/x", "/actuator/health", "/actuator/metrics", "/auth/signup",
-			"/v1/store/admin/merchants/m1/owner", "/v1/customer/admin/x", "/v1/customer",
+			"/v1/store/admin/merchants/m1/owner", "/v1/customer/admin/x", "/v1/customer", "/v1/cart/admin/x", "/v1/cart",
 			"/v1/store/%61dmin/x", "/v1/other/x", "/",
 			"/v1/store/merchants/m1/stores/"})
 	void whatTheEdgeDoesNotKnowIs404(String path) throws Exception {
@@ -233,6 +235,7 @@ class EdgeRoutesIT extends EdgeIT {
 		assertThat(INVENTORY.received()).isEmpty();
 		assertThat(ORDERS.received()).isEmpty();
 		assertThat(CUSTOMERS.received()).isEmpty();
+		assertThat(CARTS.received()).isEmpty();
 	}
 
 	/** Redis has never been there (port 1): no request waits for a connection, and none is taken for signed out. */

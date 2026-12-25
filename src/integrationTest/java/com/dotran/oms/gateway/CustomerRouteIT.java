@@ -57,6 +57,7 @@ class CustomerRouteIT extends SessionIT {
 		assertThat(STORES.received()).isEmpty();
 		assertThat(INVENTORY.received()).isEmpty();
 		assertThat(ORDERS.received()).isEmpty();
+		assertThat(CARTS.received()).isEmpty();
 	}
 
 	@Test
