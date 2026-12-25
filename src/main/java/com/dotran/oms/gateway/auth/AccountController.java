@@ -31,6 +31,10 @@ class AccountController {
 
 	private static final Logger log = LoggerFactory.getLogger(AccountController.class);
 	private static final String POLICY = "The password does not meet the password rule";
+	private static final String MALFORMED_SIGN_UP = "Invalid username or password format";
+	/** BR-USR-08, and auth-service's own limit on the prefix. oms-web shows this text as it is. */
+	private static final String HANDLE_RULE = "The username must have 3 to 64 characters: letters a-z, digits, dot, "
+			+ "underscore or hyphen, with at least one letter. It must not start with service-account-";
 
 	private final AuthReplies replies;
 	private final AddressLimiter limiter;
@@ -65,18 +69,18 @@ class AccountController {
 	Mono<Void> signUp(ServerWebExchange exchange) {
 		return replies.limited(exchange, limiter::signUp, address -> replies.json(exchange,
 				bodies.read(exchange, "username", "password", Credentials::new)
-						.flatMap(sent -> auth.signUp(sent.username(), sent.password(), address))
-						.flatMap(answer -> signedUp(exchange, answer))
+						.flatMap(sent -> auth.signUp(sent.username(), sent.password(), address)
+								.flatMap(answer -> signedUp(exchange, answer, sent.password().isEmpty())))
 						.onErrorResume(AuthCallException.class, failed -> {
 							// Maybe created: trying again then answers HANDLE_TAKEN, and the user can sign in.
 							count("gateway.sign_up", "unavailable");
 							return AuthReplies.unavailable(null);
 						})
 						.onErrorResume(TwoTexts.MalformedException.class,
-								malformed -> invalid(exchange, "Invalid username or password format"))));
+								malformed -> invalid(exchange, MALFORMED_SIGN_UP))));
 	}
 
-	private Mono<Void> signedUp(ServerWebExchange exchange, AuthAnswer answer) {
+	private Mono<Void> signedUp(ServerWebExchange exchange, AuthAnswer answer, boolean noPassword) {
 		String userId = answer.status() == 201 ? answer.text("userId") : null;
 		if (userId != null && SignInFlow.USER_ID.matcher(userId).matches()) {
 			count("gateway.sign_up", "created");
@@ -84,7 +88,8 @@ class AccountController {
 		}
 		count("gateway.sign_up", answer.code() == null ? "unexpected" : answer.code().toLowerCase(java.util.Locale.ROOT));
 		if (answer.is(400, "VALIDATION")) {
-			return invalid(exchange, "Invalid username or password format");
+			// auth-service does not say which of the two; an empty password is the only one that is no policy refusal.
+			return invalid(exchange, noPassword ? MALFORMED_SIGN_UP : HANDLE_RULE);
 		}
 		if (answer.is(409, "HANDLE_TAKEN")) {
 			return errors.write(exchange, HttpStatus.CONFLICT, ErrorCode.HANDLE_TAKEN, "This username is taken");

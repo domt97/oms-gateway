@@ -39,6 +39,7 @@ class ProxiedWritesIT extends EdgeIT {
 	private static final String WRITE = "/v1/order/merchants/m1/stores/s1/orders/o1/accept";
 	private static final String RESETTING = "/v1/inventory/resetting/i1";
 	private static final String DOWN = "/v1/inventory/down/i1";
+	private static final String REFUSING = "/v1/customer/refusing";
 	private static final int LIMIT = 1024 * 1024;
 
 	private static final AtomicInteger RESET_REQUESTS = new AtomicInteger();
@@ -57,11 +58,14 @@ class ProxiedWritesIT extends EdgeIT {
 		@Bean
 		RouteLocator resetting(RouteLocatorBuilder routes) throws Exception {
 			String uri = resettingService();
+			String refusing = refusingService();
 			String nobody;
 			try (ServerSocket closed = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
 				nobody = "http://localhost:" + closed.getLocalPort();
 			}
-			return routes.routes().route("down", r -> r.order(-1).path(DOWN).uri(nobody)).route("resetting", r -> r.order(-1).path(RESETTING).uri(uri)).build();
+			return routes.routes().route("down", r -> r.order(-1).path(DOWN).uri(nobody))
+					.route("refusing", r -> r.order(-1).path(REFUSING).uri(refusing))
+					.route("resetting", r -> r.order(-1).path(RESETTING).uri(uri)).build();
 		}
 	}
 
@@ -98,6 +102,60 @@ class ProxiedWritesIT extends EdgeIT {
 		thread.setDaemon(true);
 		thread.start();
 		return "http://localhost:" + server.getLocalPort();
+	}
+
+	/** A service that answers before it reads the body, as customer-service with a body over its 4 KB limit. */
+	private static String refusingService() throws Exception {
+		ServerSocket server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+		Thread thread = new Thread(() -> {
+			while (true) {
+				try {
+					Socket socket = server.accept();
+					Thread one = new Thread(() -> refuse(socket), "refusing-service-connection");
+					one.setDaemon(true);
+					one.start();
+				}
+				catch (IOException e) {
+					return;
+				}
+			}
+		}, "refusing-service");
+		thread.setDaemon(true);
+		thread.start();
+		return "http://localhost:" + server.getLocalPort();
+	}
+
+	private static void refuse(Socket accepted) {
+		try (Socket socket = accepted) {
+			InputStream in = socket.getInputStream();
+			StringBuilder headers = new StringBuilder();
+			while (!headers.toString().endsWith("\r\n\r\n")) {
+				int next = in.read();
+				if (next < 0) {
+					return;
+				}
+				headers.append((char) next);
+			}
+			socket.getOutputStream().write(("HTTP/1.1 413 Payload Too Large\r\nContent-Type: application/json\r\n"
+					+ "Content-Length: 23\r\n\r\n{\"code\":\"FROM_SERVICE\"}").getBytes());
+			socket.getOutputStream().flush();
+			StubService.pause(300);
+			socket.setSoTimeout(1000);
+			in.transferTo(OutputStream.nullOutputStream());
+		}
+		catch (IOException e) {
+			// the gateway closed it
+		}
+	}
+
+	@Test
+	void aRefusalBeforeTheBodyIsReadReachesTheBrowser() throws Exception {
+		byte[] body = new byte[LIMIT - 1];
+		for (var sent : new java.net.http.HttpRequest.BodyPublisher[] {BodyPublishers.ofByteArray(body), chunked(body)}) {
+			HttpResponse<String> response = send(request(REFUSING).PUT(sent));
+			assertThat(response.statusCode()).as(response.body()).isEqualTo(413);
+			assertThat(response.body()).contains("FROM_SERVICE");
+		}
 	}
 
 	@Test

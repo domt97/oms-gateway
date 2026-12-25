@@ -54,6 +54,20 @@ class AccountIT extends SessionIT {
 		assertThat(asked("users")).hasSize(1);
 	}
 
+	/** oms-web shows the text as it is. An empty password is auth-service's 400 too: then the text names both. */
+	@ParameterizedTest
+	@CsvSource({"ab, s3cret-password, 'The username must have 3 to 64 characters: letters a-z, digits, dot, underscore or "
+			+ "hyphen, with at least one letter. It must not start with service-account-'",
+			"lan.nguyen, '', Invalid username or password format", "ab, '', Invalid username or password format"})
+	void aRefusedSignUpSaysWhatAUsernameMayBe(String username, String password, String text) throws Exception {
+		AUTH.answerWith(only("users", error(400, "VALIDATION"), authWorks()));
+		HttpResponse<String> response = send(post("/auth/sign-up",
+				"{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}"));
+		assertError(response, 400, "VALIDATION");
+		assertThat(response.body()).contains("\"error\":\"" + text + "\"");
+		assertThat(asked("users")).hasSize(1); // it decides, and audits the refusal
+	}
+
 	@Test
 	void whatIsNoSignUpNeverReachesAuthService() throws Exception {
 		assertError(send(post("/auth/sign-up", "{\"username\":\"a\"}")), 400, "VALIDATION");

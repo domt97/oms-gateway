@@ -22,7 +22,7 @@ final class PathGuard {
 	private static final Set<String> AUTH = Set.of("csrf", "sign-up", "login", "me", "password", "logout",
 			"sign-out-everywhere");
 
-	private static final Set<String> SERVICES = Set.of("store", "inventory", "order");
+	private static final Set<String> SERVICES = Set.of("store", "inventory", "order", "customer");
 
 	private PathGuard() {
 	}
