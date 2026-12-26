@@ -156,6 +156,8 @@ into `develop`. Never push to `master` or `develop`.
 - Run: `SPRING_PROFILES_ACTIVE=localdev ./gradlew bootRun` (ports 8078 and 9078; `SERVER_PORT` and `MANAGEMENT_PORT` override them). Services: `STORES_SERVICE_URL`,
   `INVENTORY_SERVICE_URL`, `ORDER_SERVICE_URL`, `CUSTOMER_SERVICE_URL`, `CART_SERVICE_URL`, `AUTH_SERVICE_URL` (default: their local ports). It needs Redis
   (`REDIS_HOST`, `REDIS_PORT`), Keycloak and auth-service from the workspace's `development` setup.
+- In Docker: `Dockerfile` copies the jar that `./gradlew bootJar` built; `development`'s `docker/apps.sh up` builds and starts it with the other services
+  (its `docs/local-apps.md`). A setting with a `localhost` default needs its container address in that repo's `docker-compose.apps.yml`.
 - Settings without a default outside `localdev`: `GATEWAY_ALLOWED_ORIGINS`, `GATEWAY_TRUSTED_PROXY_HOPS`,
   `OMS_GATEWAY_TOKEN_KEY` (32 bytes, Base64), `OMS_GATEWAY_LIMITER_KEY` (32 bytes or more), `OMS_GATEWAY_CLIENT_SECRET`,
   `KEYCLOAK_BASE_URL`. A wrong number of proxy hops makes everyone share one limit, or lets anyone evade it.
