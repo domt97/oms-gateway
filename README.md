@@ -9,6 +9,7 @@ database, no oms-core.
 ./gradlew test               # unit and config tests
 ./gradlew integrationTest    # the real server in front of stub services and a Redis container (Docker; 8078 and 9078 must be free)
 SPRING_PROFILES_ACTIVE=localdev ./gradlew bootRun    # port 8078, actuator on 9078; needs Redis, Keycloak, auth-service
+(cd ../development/docker && ./apps.sh up oms-gateway)   # as a container (development repo, docs/local-apps.md)
 ```
 
 Details for contributors: `CLAUDE.md`; system map: `domt97/oms-workspace`.
